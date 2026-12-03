@@ -131,7 +131,6 @@ export type MePayload = {
 export type MePatch = Partial<Omit<MePayload, 'version'>> & { version?: number };
 
 export type AdminWordsPayload = { uid: string; nickname: string; version: number; customWords: import('./customWords').CustomWord[]; lists: import('./wordLists').WordList[]; groups: import('./adminCardGroups').AdminCardGroup[] };
-export type AdminWordChange = import('../../worker/adminWords').AdminWordChange;
 export type AdminContentGroup = { id: string; name: string; batchCount: number; cardCount: number; createdAt: string; updatedAt: string };
 export type AdminContentBatch = { id: string; name: string; kind: 'csv' | 'personal'; groupId: string | null; groupName: string | null; cardCount: number; sourceUid: string | null; sourceKind: 'my_words' | 'list' | 'group' | null; sourceId: string | null; sourceAll: boolean; selectedSourceIds: unknown; sourceVersion: number | null; createdAt: string; updatedAt: string };
 export type AdminContentCard = { id: string; expression: string; reading: string; meaning: string; level: import('./vocabulary').WordLevel; partOfSpeechEn?: string; partOfSpeechJp?: string; batchCount: number };
