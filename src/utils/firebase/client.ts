@@ -16,5 +16,21 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+/**
+ * True only when the VITE_FIREBASE_* env vars are present. With no backend and no
+ * Firebase project, `npm run dev` should still open the app instead of dead-ending
+ * on a login screen — ProtectedRoute uses this to allow local-only browsing.
+ */
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
+);
+
+// initializeApp/getAuth throw on a completely empty config, which would crash the
+// whole bundle before any page renders. Fall back to inert placeholders so the SDK
+// loads, reports "no user", and the app runs offline.
+const app = initializeApp(
+  isFirebaseConfigured
+    ? firebaseConfig
+    : { apiKey: 'local-only', projectId: 'local-only', appId: 'local-only' },
+);
 export const auth = getAuth(app);

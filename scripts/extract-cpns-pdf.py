@@ -344,6 +344,10 @@ def extract_pdf(path, rel, category):
             reasons.append('long_reading_passage')
         if rank and not answer:
             answer = rank[0]
+        # A key that names a choice absent from the text layer (usually an
+        # image-only option) cannot be scored — flag it instead of trusting it.
+        if answer and answer not in opts:
+            reasons.append('answer_missing_option')
         if answer and not answer_text:
             answer_text = opts.get(answer, '')
 

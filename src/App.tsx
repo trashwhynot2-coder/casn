@@ -25,7 +25,7 @@ import {
   ArrowRight, BookOpen, BookPlus, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Coins, Filter, RefreshCw, Shuffle,
   FolderOpen, Gift, Headphones, Heart, Home, Keyboard, Layers3, LogOut, Menu,
   Pencil, Play, Plus, RotateCcw, Search, Sparkles, Star, Target, Trash2,
-  ListChecks, Trophy, TrendingUp, UserPlus, Users, Volume2, X, Zap, GraduationCap, ClipboardCheck, Crown, MonitorSmartphone,
+  ListChecks, Trophy, TrendingUp, UserPlus, Users, Volume2, X, Zap, GraduationCap, ClipboardCheck, ClipboardList, Crown, MonitorSmartphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -44,6 +44,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import CpnsPracticePage from '@/pages/CpnsPracticePage';
 import { DeviceSessionsPage } from '@/pages/DeviceSessionsPage';
 import { RealJlptSimulation } from '@/components/RealJlptSimulation';
 import { RealN4Simulation } from '@/components/RealN4Simulation';
@@ -1428,6 +1429,7 @@ function ArchiveLobby() {
         <nav className="archive-lobby__dock" aria-label="Main navigation">
           <Link href="/review" className="archive-lobby__dock-link" data-testid="home-dock-library"><BookOpen size={18} /><span>Library</span></Link>
           <Link href="/exam" className="archive-lobby__dock-link" data-testid="home-dock-exam"><GraduationCap size={18} /><span>Exam</span></Link>
+          <Link href="/cpns" className="archive-lobby__dock-link" data-testid="home-dock-cpns"><ClipboardList size={18} /><span>CPNS</span></Link>
           <Link href="/bonus" className="archive-lobby__dock-link" data-testid="home-dock-missions"><Gift size={18} /><span>Missions</span></Link>
         </nav>
       </footer>
@@ -3141,6 +3143,7 @@ function Router() {
     <Route path="/quiz" component={() => <ProtectedRoute><Quiz /></ProtectedRoute>} />
     <Route path="/ranked/room/:matchId" component={() => <ProtectedRoute><RankedRoomPage /></ProtectedRoute>} />
     <Route path="/ranked/battle/:matchId" component={() => <ProtectedRoute><RankedBattlePage /></ProtectedRoute>} />
+    <Route path="/cpns" component={() => <ProtectedRoute><CpnsPracticePage /></ProtectedRoute>} />
     <Route path="/exam" component={() => <ProtectedRoute><JlptExam /></ProtectedRoute>} />
     {/* JLPT Simulation hub — groups the real N3 and N4 exam simulations. */}
     <Route path="/jlpt-simulation" component={() => <ProtectedRoute><JlptSimulationHub /></ProtectedRoute>} />

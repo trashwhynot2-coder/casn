@@ -5,20 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "dev:api": "wrangler dev",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit",
-    "typecheck:functions": "tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --skipLibCheck --types @cloudflare/workers-types \"functions/api/[[path]].ts\"",
-    "cf-types": "wrangler types",
-    "db:migrate:local": "wrangler d1 migrations apply mykotoba-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply mykotoba-db --remote",
-    "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "ranked:bank": "node scripts/generate-ranked-bank.mjs",
-    "test:ranked": "vitest run tests/rankedQuestions.test.ts tests/rankedRoom.integration.test.ts tests/rankedApi.integration.test.ts tests/RankedBattle.test.tsx tests/roomStorage.test.ts tests/RankedPartyModal.test.tsx"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -79,7 +70,6 @@
     "wouter": "^3.3.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260702.1",
     "@replit/vite-plugin-cartographer": "^0.5.21",
     "@replit/vite-plugin-dev-banner": "^0.1.1",
     "@replit/vite-plugin-runtime-error-modal": "^0.0.6",
@@ -91,13 +81,10 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^5.0.4",
-    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
-    "miniflare": "^4.20260426.0",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.9.3",
     "vite": "^7.3.2",
-    "vitest": "^4.1.11",
-    "wrangler": "^4.86.0"
+    "vitest": "^4.1.11"
   }
 }

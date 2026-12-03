@@ -1,4 +1,11 @@
-﻿import examCsv from '@assets/data/jlpt-quiz-bank.csv?raw';
+﻿// Optional: this CSV is not committed. A static ?raw import of a missing file fails
+// the whole build, so resolve it through a glob that yields {} when absent.
+const examCsvModules = import.meta.glob('/attached_assets/data/jlpt-quiz-bank.csv', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
+const examCsv: string = Object.values(examCsvModules)[0] ?? '';
 
 const jlptAudioAssets = import.meta.glob('/attached_assets/jlpt-listening/*.mp3', {
   eager: true,

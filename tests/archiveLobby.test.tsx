@@ -95,7 +95,7 @@ describe('Winter Archive lobby', () => {
     render(<App />);
     await screen.findByTestId('archive-lobby');
     const dock = screen.getByRole('navigation', { name: 'Main navigation' });
-    expect([...dock.querySelectorAll('a')].map(link => link.textContent)).toEqual(['Library', 'Exam', 'Missions']);
+    expect([...dock.querySelectorAll('a')].map(link => link.textContent)).toEqual(['Library', 'Exam', 'CPNS', 'Missions']);
     expect(screen.queryByTestId('home-dock-cabinet')).toBeNull();
     expect(screen.queryByTestId('home-dock-more')).toBeNull();
     const trigger = screen.getByTestId('button-home-menu');

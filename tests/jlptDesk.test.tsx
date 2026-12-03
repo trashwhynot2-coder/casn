@@ -65,7 +65,7 @@ describe('JLPT desk', () => {
     render(<App />);
     await goto('/exam?review=1');
     await waitFor(() => expect(screen.getByTestId('page-jlpt-exam')).toBeTruthy());
-    expect(window.location.pathname + window.location.search).toBe('/jlpt?review=1');
+    expect(window.location.pathname + window.location.search).toBe('/exam?review=1');
     await goto('/jlpt-simulation');
     await waitFor(() => expect(screen.getByTestId('page-jlpt-simulation')).toBeTruthy());
     expect(window.location.pathname + window.location.search).toBe('/jlpt?tab=simulation');
