@@ -27,7 +27,11 @@ describe('CPNS question bank', () => {
     const withComma = cpnsQuestions.filter((q) => q.question.includes(','));
     expect(withComma.length).toBeGreaterThan(0);
     for (const q of withComma.slice(0, 50)) {
+<<<<<<< HEAD
       expect(q.id).toMatch(/^(tiu|tkp|twk|figural)-\d{5}$/);
+=======
+      expect(q.id).toMatch(/^(tiu|tkp|figural)-\d{5}$/);
+>>>>>>> e328f058a01bcebadb1fe9c8434d3d32206df6ec
       expect(q.sourceFile).toMatch(/\.pdf$/i);
     }
   });
@@ -47,7 +51,10 @@ describe('CPNS question bank', () => {
   it('exposes categories and per-category counts that add up', () => {
     expect(cpnsCategories).toContain('TIU');
     expect(cpnsCategories).toContain('TKP');
+<<<<<<< HEAD
     expect(cpnsCategories).toContain('TWK');
+=======
+>>>>>>> e328f058a01bcebadb1fe9c8434d3d32206df6ec
     const counts = cpnsCountByCategory();
     const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
     expect(total).toBe(cpnsQuestions.length);
