@@ -46,17 +46,20 @@ except ImportError:
     sys.exit("PyMuPDF is required:  pip install pymupdf")
 
 ID_WORDS = re.compile(r'\b(yang|dan|di|adalah|untuk|dengan|soal|jawaban)\b', re.I)
-OPTION_RE = re.compile(r'^\s*([A-Ea-e])\s*[.)]\s*(.*)$')
+# Choices are usually "A. text" / "a) text", but some TWK sets print "A  text"
+# with no punctuation at all. Accept that only when 2+ spaces separate the letter
+# from real content, so ordinary sentences starting with a capital are not caught.
+OPTION_RE = re.compile(r'^\s*(?:([A-Ea-e])\s*[.)]\s*(.*)$|([A-Ea-e])[ \t]{2,}(\S.*)$)')
 QNUM_RE = re.compile(r'^\s*(\d{1,3})\s*[.)]\s*(.*)$')
 ANSWER_RE = re.compile(
-    r'(?i)\b(?:jawaban|kunci\s+jawaban|kunci)\s*(?:yang\s+benar\s*)?[:=]?\s*'
+    r'(?i)\b(?:jawaban|jawab|kunci\s+jawaban|kunci\s+jawab|kunci)\s*(?:yang\s+benar\s*)?[:=]?\s*'
     r'(?:adalah\s*)?([A-Ea-e])\b')
 PROSE_ANSWER_RE = re.compile(r'(?i)\bjawaban\s+(?:yang\s+(?:benar|tepat)\s+)?([A-Ea-e])\b')
 # Some TKP sets rank all five choices instead of naming one key: "JAWABAN: EDACB (54321)"
-RANK_ANSWER_RE = re.compile(r'(?i)\b(?:jawaban|kunci)\s*[:=]?\s*([A-E]{5})\b')
-ANSWER_LINE_RE = re.compile(r'(?i)^\s*(?:jawaban|kunci\s+jawaban|kunci)\b')
+RANK_ANSWER_RE = re.compile(r'(?i)\b(?:jawaban|jawab|kunci)\s*[:=]?\s*([A-E]{5})\b')
+ANSWER_LINE_RE = re.compile(r'(?i)^\s*(?:jawaban|jawab|kunci\s+jawaban|kunci)\b')
 PEMBAHASAN_RE = re.compile(r'(?i)^\s*(?:pembahasan|penjelasan|solusi)\s*[:=]?\s*(.*)$')
-BARE_MARKER_RE = re.compile(r'(?i)^\s*(jawaban|kunci jawaban|kunci|pembahasan|penjelasan|contoh)\s*$')
+BARE_MARKER_RE = re.compile(r'(?i)^\s*(jawaban|jawab|kunci jawaban|kunci|pembahasan|penjelasan|contoh)\s*$')
 SKOR_RE = re.compile(r'(?i)^\s*SKOR\s*[:=]?\s*([A-E])\s*[-–=]\s*([A-E])\s*=\s*([\d\s]{3,})')
 HEADER_RE = re.compile(r'^[^a-z]{18,}$')
 
@@ -95,6 +98,16 @@ def classify(doc):
     if letters / max(len(txt), 1) > 0.55 and len(ID_WORDS.findall(txt)) > 5:
         return 'OK'
     return 'GARBLED'
+
+
+def opt_letter(m):
+    """Uppercase choice letter from either OPTION_RE alternative."""
+    return (m.group(1) or m.group(3)).upper()
+
+
+def opt_text(m):
+    """Choice text from either OPTION_RE alternative ('' for a bare marker line)."""
+    return m.group(2) if m.group(1) is not None else m.group(4)
 
 
 def tidy(s):
@@ -160,18 +173,18 @@ def find_option_runs(lines):
     i, n = 0, len(lines)
     while i < n:
         m = OPTION_RE.match(lines[i][0])
-        if not m or m.group(1).upper() != 'A':
+        if not m or opt_letter(m) != 'A':
             i += 1
             continue
         opts, opages = {}, {}
         expect, j, prev, buf = 'A', i, None, None
         while j < n:
             mm = OPTION_RE.match(lines[j][0])
-            if mm and mm.group(1).upper() == expect:
+            if mm and opt_letter(mm) == expect:
                 if buf is not None:
                     opts[prev] = tidy(buf)
                 prev = expect
-                buf = mm.group(2)
+                buf = opt_text(mm)
                 opages[prev] = lines[j][1]
                 expect = chr(ord(expect) + 1)
                 j += 1
@@ -344,6 +357,10 @@ def extract_pdf(path, rel, category):
             reasons.append('long_reading_passage')
         if rank and not answer:
             answer = rank[0]
+        # A key that names a choice absent from the text layer (usually an
+        # image-only option) cannot be scored — flag it instead of trusting it.
+        if answer and answer not in opts:
+            reasons.append('answer_missing_option')
         if answer and not answer_text:
             answer_text = opts.get(answer, '')
 
@@ -370,8 +387,26 @@ def extract_pdf(path, rel, category):
     return records, 'OK', len(doc)
 
 
+def enrich(target, donor):
+    """Same question seen in another PDF: keep the first row (and its ID) but copy
+    across anything it was missing. Sources often print the key in only one copy."""
+    changed = False
+    for field in ('answer', 'answer_text', 'answer_rank', 'tkp_scores', 'explanation'):
+        if not target.get(field) and donor.get(field):
+            target[field] = donor[field]
+            changed = True
+    if changed and target.get('answer'):
+        reasons = [x for x in (target.get('review_reason') or '').split(';')
+                   if x and x != 'no_answer_key']
+        target['review_reason'] = ';'.join(reasons)
+        target['needs_review'] = 'yes' if reasons else 'no'
+    return changed
+
+
 def category_of(rel):
     low = rel.lower()
+    if 'twk' in low or 'wawasan' in low or 'kebangsaan' in low:
+        return 'TWK'
     if 'tkp' in low or 'karakter' in low:
         return 'TKP'
     if 'figural' in low or 'pencerminan' in low:
@@ -383,6 +418,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=None)
     ap.add_argument('--out', default=None)
+    ap.add_argument('--merge', default=None,
+                    help='existing questions.csv to append to; its rows and IDs are '
+                         'preserved and only genuinely new questions are added. Use '
+                         'this when adding a new subtest folder (e.g. TWK) without '
+                         're-extracting the PDFs you already processed.')
     args = ap.parse_args()
 
     root = args.root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -395,6 +435,25 @@ def main():
         sys.exit(f'No PDFs found under {data}')
 
     all_rows, skipped, seen_hash, seen_q, per_file = [], [], {}, {}, []
+    next_num = {}
+    upgraded = 0
+
+    if args.merge:
+        with open(args.merge, newline='', encoding='utf-8-sig') as fh:
+            for row in csv.DictReader(fh):
+                if not row.get('question'):
+                    continue
+                key = re.sub(r'\W+', '', row['question'].lower())[:160]
+                if key in seen_q:
+                    enrich(seen_q[key], row)
+                    continue
+                seen_q[key] = row
+                all_rows.append(row)
+                m = re.match(r'^([a-z]+)-(\d+)$', row.get('id', ''))
+                if m:
+                    prefix, num = m.group(1), int(m.group(2))
+                    next_num[prefix] = max(next_num.get(prefix, 0), num)
+        print(f'Merged base: {len(all_rows)} existing questions from {args.merge}')
 
     for path in pdfs:
         rel = os.path.relpath(path, data)
@@ -419,15 +478,23 @@ def main():
         for r in rows:
             key = re.sub(r'\W+', '', r['question'].lower())[:160]
             if key in seen_q:
+                if enrich(seen_q[key], r):
+                    upgraded += 1
                 continue
-            seen_q[key] = True
+            seen_q[key] = r
             all_rows.append(r)
             kept += 1
         per_file.append({'source_file': rel, 'pages': npages,
                          'extracted': len(rows), 'kept_after_dedupe': kept})
 
-    for i, r in enumerate(all_rows, 1):
-        r['id'] = f"{r['category'].lower()}-{i:05d}"
+    # Existing rows keep their IDs; only newly added rows get numbered, continuing
+    # each category's own sequence so previously issued IDs never shift.
+    for r in all_rows:
+        if r.get('id'):
+            continue
+        prefix = r['category'].lower()
+        next_num[prefix] = next_num.get(prefix, 0) + 1
+        r['id'] = f'{prefix}-{next_num[prefix]:05d}'
 
     fields = ['id', 'category', 'source_file', 'page', 'number', 'question',
               'option_a', 'option_b', 'option_c', 'option_d', 'option_e',
@@ -454,6 +521,7 @@ def main():
     print(f'Files parsed      : {len(per_file)}')
     print(f'Files skipped     : {len(skipped)}  {dict(Counter(s["reason"] for s in skipped))}')
     print(f'Questions kept    : {len(all_rows)}')
+    print(f'Duplicates enriched with a key/explanation: {upgraded}')
     print(f'By category       : {dict(Counter(r["category"] for r in all_rows))}')
     print(f'With answer key   : {sum(1 for r in all_rows if r["answer"])}')
     print(f'With TKP scores   : {sum(1 for r in all_rows if r["tkp_scores"])}')

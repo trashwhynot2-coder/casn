@@ -1,8 +1,17 @@
-import n1Csv from '@assets/data/vocab-n1.csv?raw';
-import n2Csv from '@assets/data/vocab-n2.csv?raw';
-import n3Csv from '@assets/data/vocab-n3.csv?raw';
-import n4Csv from '@assets/data/vocab-n4.csv?raw';
-import n5Csv from '@assets/data/vocab-n5.csv?raw';
+// The vocab-n*.csv lists are optional. They are not committed to this repo, and a
+// static `import ... ?raw` for a missing file breaks the whole Vite build. A glob
+// resolves to {} when the files are absent, so the app still builds and runs — the
+// JLPT decks are simply empty until the CSVs are dropped into attached_assets/data/.
+const vocabCsvModules = import.meta.glob('/attached_assets/data/vocab-n*.csv', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
+
+function vocabCsv(tier: string): string {
+  const entry = Object.entries(vocabCsvModules).find(([path]) => path.endsWith(`/vocab-${tier}.csv`));
+  return entry?.[1] ?? '';
+}
 
 import combo1 from '@assets/feedback/round-combo-1.mp3';
 import combo2 from '@assets/feedback/round-combo-2.mp3';
@@ -26,9 +35,15 @@ export {
 } from '../../shared/vocabulary';
 
 const sources: Array<[string, string, Level]> = [
-  [n1Csv, 'n1', 'N1'], [n2Csv, 'n2', 'N2'], [n3Csv, 'n3', 'N3'],
-  [n4Csv, 'n4', 'N4'], [n5Csv, 'n5', 'N5'],
+  [vocabCsv('n1'), 'n1', 'N1'], [vocabCsv('n2'), 'n2', 'N2'], [vocabCsv('n3'), 'n3', 'N3'],
+  [vocabCsv('n4'), 'n4', 'N4'], [vocabCsv('n5'), 'n5', 'N5'],
 ];
+
+/** True when no JLPT word list is present, so the UI can explain the empty decks. */
+export const hasVocabularySource = vocabularySourcePresent();
+function vocabularySourcePresent(): boolean {
+  return Object.keys(vocabCsvModules).length > 0;
+}
 
 const seen = new Set<string>();
 export const vocabulary: Word<Level>[] = sources.flatMap(([csv, source, level]) => parseCsv(csv, source, level)).filter((word) => {

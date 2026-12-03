@@ -55,15 +55,8 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
-    // Send /api/* to the local Cloudflare Worker (npm run dev:api) so the app
-    // uses the same relative URLs in dev and in production.
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8787',
-        ws: true,
-        changeOrigin: true,
-      },
-    },
+    // No backend: the Cloudflare Worker was removed. /api/* calls now fail fast
+    // and src/lib/api.ts falls back to localStorage, so the app runs fully local.
     fs: {
       strict: true,
     },

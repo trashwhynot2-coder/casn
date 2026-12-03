@@ -54,7 +54,8 @@ export default function Login() {
     setLoading(true);
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      setLocation('/');
+      const next = new URLSearchParams(window.location.search).get('next');
+      setLocation(next && next.startsWith('/') ? next : '/');
     } catch (err: any) {
       setError(explainAuthError(err));
     }
