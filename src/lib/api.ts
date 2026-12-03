@@ -130,6 +130,30 @@ export type MePayload = {
 
 export type MePatch = Partial<Omit<MePayload, 'version'>> & { version?: number };
 
+// Was imported from the deleted Cloudflare worker (worker/adminWords.ts). Kept here as a
+// local declaration so the client still typechecks with the backend removed.
+export type AdminEntry = {
+  id?: string;
+  expression: string;
+  reading: string;
+  meaning?: string;
+  level?: import('./vocabulary').WordLevel;
+  partOfSpeechEn?: string;
+  partOfSpeechJp?: string;
+};
+export type AdminGroupAction =
+  | { type: 'create'; name: string }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'delete'; id: string };
+export type AdminWordChange = {
+  version: number;
+  entries?: AdminEntry[];
+  deleteIds?: string[];
+  listId?: string;
+  groupId?: string;
+  groupAction?: AdminGroupAction;
+};
+
 export type AdminWordsPayload = { uid: string; nickname: string; version: number; customWords: import('./customWords').CustomWord[]; lists: import('./wordLists').WordList[]; groups: import('./adminCardGroups').AdminCardGroup[] };
 export type AdminContentGroup = { id: string; name: string; batchCount: number; cardCount: number; createdAt: string; updatedAt: string };
 export type AdminContentBatch = { id: string; name: string; kind: 'csv' | 'personal'; groupId: string | null; groupName: string | null; cardCount: number; sourceUid: string | null; sourceKind: 'my_words' | 'list' | 'group' | null; sourceId: string | null; sourceAll: boolean; selectedSourceIds: unknown; sourceVersion: number | null; createdAt: string; updatedAt: string };
