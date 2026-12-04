@@ -41,9 +41,9 @@ const QUESTION_SECONDS = [30, 60, 90];
 const SESSION_MINUTES = [5, 10, 20];
 // Typed-in limits. Presets are shortcuts inside these ranges, not the range itself.
 const MIN_CARD_SECONDS = 5;
-const MAX_CARD_SECONDS = 600;
+const MAX_CARD_SECONDS = 400;
 const MIN_SESSION_MINUTES = 1;
-const MAX_SESSION_MINUTES = 180;
+const MAX_SESSION_MINUTES = 300;
 const TIMEOUT = 'TIMEOUT';
 
 function chip(active: boolean): string {
