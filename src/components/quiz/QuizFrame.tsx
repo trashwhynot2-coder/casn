@@ -27,13 +27,18 @@ type Props = {
   /** True once answered — dims the per-question timer like the original does. */
   timerPaused?: boolean;
   exitHref: string;
+  /**
+   * Leave the round in-place. Needed when the quiz owns its phase as local state:
+   * a <Link> to the current path is a no-op, so Exit would silently do nothing.
+   */
+  onExit?: () => void;
   /** Word shown in the counter: "Card" for vocab, "Question" for CPNS. */
   unit?: string;
   children: ReactNode;
 };
 
 export function QuizFrame({
-  roundLabel, index, total, progress, timer, timerPaused = false, exitHref, unit = 'Question', children,
+  roundLabel, index, total, progress, timer, timerPaused = false, exitHref, onExit, unit = 'Question', children,
 }: Props) {
   return (
     <div className="mx-auto max-w-[900px] px-5 py-8 pb-28 md:px-10 md:py-14 md:pb-12">
@@ -58,13 +63,24 @@ export function QuizFrame({
             </span>
           )}
           <SoundMuteButton mode="quiz" />
-          <Link
-            href={exitHref}
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted"
-            data-testid="button-quit-quiz"
-          >
-            <X size={15} /> Exit
-          </Link>
+          {onExit ? (
+            <button
+              type="button"
+              onClick={onExit}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted"
+              data-testid="button-quit-quiz"
+            >
+              <X size={15} /> Exit
+            </button>
+          ) : (
+            <Link
+              href={exitHref}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted"
+              data-testid="button-quit-quiz"
+            >
+              <X size={15} /> Exit
+            </Link>
+          )}
         </div>
       </div>
 

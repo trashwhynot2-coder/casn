@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { clampInt } from '@/components/quiz/NumberField';
+import { DEFAULT_QUIZ_SETUP, QUIZ_SESSION_KEY, QUIZ_SESSION_VERSION, saveSession } from '@/lib/quizSession';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 
@@ -304,6 +305,128 @@ describe('CPNS quiz at /quiz', () => {
 
     await startRound();
     expect(screen.getByTestId('quiz-timer').textContent).toContain('25:00');
+  });
+
+  // A remount with localStorage intact is exactly what a browser reload does.
+  async function reload() {
+    cleanup();
+    render(<App />);
+  }
+
+  it('restores the round position after a reload', async () => {
+    render(<App />);
+    await startRound();
+    fireEvent.click(screen.getByTestId('quiz-answer-1'));
+    await advance();
+    await screen.findByText('of 3');
+    expect(screen.getByTestId('quiz-card').textContent).toContain('2, 4, 8, 16');
+
+    await reload();
+
+    expect(await screen.findByText('of 3')).toBeTruthy();
+    expect(screen.getByTestId('quiz-card').textContent).toContain('2, 4, 8, 16');
+    expect(screen.getByTestId('quiz-restored-note')).toBeTruthy();
+  });
+
+  it('restores the answer already picked on the current question', async () => {
+    render(<App />);
+    await startRound();
+    fireEvent.click(screen.getByTestId('quiz-answer-2'));
+    await screen.findByText(/source PDF printed no answer key/i);
+
+    await reload();
+
+    expect(await screen.findByTestId('quiz-answer-2')).toBeTruthy();
+    expect(screen.getByTestId('quiz-answer-2').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/source PDF printed no answer key/i)).toBeTruthy();
+  });
+
+  it('restores the results screen after a reload', async () => {
+    render(<App />);
+    await startRound();
+    for (let at = 0; at < 3; at += 1) {
+      fireEvent.click(screen.getByTestId('quiz-answer-1'));
+      await advance();
+    }
+    await screen.findByText('No score — by design.');
+
+    await reload();
+    expect(await screen.findByText('No score — by design.')).toBeTruthy();
+    expect(screen.getByText('Your answers')).toBeTruthy();
+  });
+
+  it('resumes the saved clock instead of handing out a fresh one', async () => {
+    saveSession({
+      version: QUIZ_SESSION_VERSION,
+      setup: { ...DEFAULT_QUIZ_SETUP, timerMode: 'question', cardSeconds: 60 },
+      phase: 'run',
+      deckIds: ['twk-00001', 'tiu-00001', 'tkp-00001'],
+      index: 0, selected: null, answers: [], combo: 0,
+      timerLeft: 42,
+    });
+    render(<App />);
+    expect(await screen.findByTestId('quiz-timer')).toBeTruthy();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('42s');
+  });
+
+  it('gives a NEW round a full clock, not the saved one', async () => {
+    saveSession({
+      version: QUIZ_SESSION_VERSION,
+      setup: { ...DEFAULT_QUIZ_SETUP, timerMode: 'question', cardSeconds: 60 },
+      phase: 'run',
+      deckIds: ['twk-00001', 'tiu-00001', 'tkp-00001'],
+      index: 0, selected: null, answers: [], combo: 0,
+      timerLeft: 42,
+    });
+    render(<App />);
+    await screen.findByTestId('quiz-timer');
+    fireEvent.click(screen.getByTestId('button-quit-quiz'));
+    await screen.findByTestId('quiz-setup');
+    await startRound();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('60s');
+  });
+
+  it('Exit leaves the round and does not resume it on the next load', async () => {
+    render(<App />);
+    await startRound();
+    fireEvent.click(screen.getByTestId('button-quit-quiz'));
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+
+    await reload();
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+    expect(screen.queryByTestId('quiz-card')).toBeNull();
+  });
+
+  it('restores the setup choices too', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+    fireEvent.click(screen.getByRole('button', { name: /^TWK \(/ }));
+    fireEvent.click(screen.getByTestId('quiz-mode-scored'));
+
+    await reload();
+
+    expect(await screen.findByTestId('quiz-mode-scored')).toBeTruthy();
+    expect(screen.getByTestId('quiz-mode-scored').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /^TWK \(/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('falls back to setup when the saved questions are gone from the bank', async () => {
+    saveSession({
+      version: QUIZ_SESSION_VERSION,
+      setup: DEFAULT_QUIZ_SETUP,
+      phase: 'run',
+      deckIds: ['twk-99999'],
+      index: 0, selected: null, answers: [], combo: 0, timerLeft: 30,
+    });
+    render(<App />);
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+    expect(screen.queryByTestId('quiz-card')).toBeNull();
+  });
+
+  it('shrugs off corrupt storage instead of crashing', async () => {
+    localStorage.setItem(QUIZ_SESSION_KEY, '{not json at all');
+    render(<App />);
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
   });
 
   it('sends the old /cpns bookmark to /quiz', async () => {

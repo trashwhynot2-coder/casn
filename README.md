@@ -1,14 +1,30 @@
-# CPNS quiz at `/quiz` — typeable time & round size, clickable source PDFs
+# CPNS quiz at `/quiz` — survives reload, typeable fields, clickable source PDFs
 
 **Complete package. Supersedes every earlier quiz zip.** Apply this one only.
-**24 files: 11 new, 13 replaced. No `npm install`.**
+**26 files: 13 new, 13 replaced. No `npm install`.**
 
-👉 **`CUSTOM-TIME.md` is the lesson you asked for** — how the typeable number field works,
-why each line is there, and how to reuse it for any other setting.
+👉 **`SESSION-PERSISTENCE.md`** — the reload fix: what was lost, how it is saved, and the four
+design decisions behind it.
+👉 **`CUSTOM-TIME.md`** — the typeable-number-field lesson, with the moving-maximum wrinkle.
 
 ---
 
-## New in this version: type your own time **and round size**
+## New in this version: a reload no longer wipes your round
+
+Reloading used to reset everything — phase, deck, answers, clock — because it was all plain
+`useState`. Now the round is saved to `localStorage` on every change and rehydrated on mount:
+same question, same answers, same remaining time, with a dismissible "round restored" note.
+
+Also fixed: **Exit did nothing.** It was a `<Link href="/quiz">` while already on `/quiz`, and
+the phase is local state, so navigation changed nothing. It is now a button that clears the
+saved round and returns to setup.
+
+Only question **IDs** are stored, not text — a 50-question round is **1.6 KB**. Verdicts are
+recomputed on restore, so a corrected answer key is never frozen in storage. A round whose
+questions vanished from a regenerated bank is abandoned cleanly, keeping your settings.
+Full details in `SESSION-PERSISTENCE.md`.
+
+## Type your own time **and round size**
 
 Three **Custom** boxes, all built on the same pattern as your existing
 "Custom … cards, up to 7,972" input.
@@ -98,7 +114,7 @@ Reused unchanged: card frame, timer badge, progress bar, mute, exit, keys 1–5,
 
 ---
 
-## ADD these 11 files
+## ADD these 13 files
 
 ```
 src/lib/quizItem.ts                     adapter: fixed options, three scoring kinds
@@ -107,11 +123,13 @@ src/components/quiz/useQuizTimer.ts     the timer, lifted from the vocab quiz
 src/components/quiz/QuizFrame.tsx       reusable shell
 src/components/quiz/ChoiceButtons.tsx   option list, three reveal modes
 src/components/quiz/SourceLink.tsx      clickable provenance line
-src/components/quiz/NumberField.tsx     typeable number field  ← NEW
+src/components/quiz/NumberField.tsx     typeable number field
+src/lib/quizSession.ts                  round persistence  ← NEW
 src/pages/CpnsQuizPage.tsx              setup → run → results
 tests/cpnsQuizItem.test.ts              8 adapter tests over the whole bank
-tests/cpnsQuiz.test.tsx                 23 page tests (14 for the custom fields)
+tests/cpnsQuiz.test.tsx                 32 page tests (custom fields + reload)
 tests/cpnsSource.test.ts                9 deep-link tests
+tests/quizSession.test.ts               19 persistence tests  ← NEW
 ```
 
 ## REPLACE these 13 files
@@ -157,12 +175,13 @@ npm test
 npm run dev
 ```
 
-Open **http://localhost:5173/quiz**, type a round size and a time, press Start.
+Open **http://localhost:5173/quiz**, start a round, answer a few questions, then press **F5** —
+you should land back on the same question with the same answers and clock.
 
 Gates with these files in place:
 
 - `npm run typecheck` — clean
-- `npm test` — **21 files / 149 tests passed** (43 s)
-- `npm run build` — ✓ 8.98 s
+- `npm test` — **22 files / 177 tests passed** (46 s)
+- `npm run build` — ✓ 8.76 s
 
 The 14 vocabulary-dependent test files remain skipped while `vocab-n1..n5.csv` are absent.

@@ -16,6 +16,10 @@ import { Link } from 'wouter';
 import { ArrowRight, ChevronLeft, RotateCcw, Shuffle, Target } from 'lucide-react';
 import { cpnsCategories, cpnsCountByCategory, cpnsQuestions, hasCpnsBank, shuffleCpns } from '@/lib/cpnsBank';
 import { bestWeightedKey, cpnsQuizItem, isJudgeable, type QuizItem } from '@/lib/quizItem';
+import {
+  DEFAULT_QUIZ_SETUP, QUIZ_SESSION_VERSION, clearSession, restoreSession, saveSession, toAnswer,
+  type QuizAnswer, type QuizPhase, type QuizPlayMode,
+} from '@/lib/quizSession';
 import { QuizFrame } from '@/components/quiz/QuizFrame';
 import { ChoiceButtons } from '@/components/quiz/ChoiceButtons';
 import { SourceLink } from '@/components/quiz/SourceLink';
@@ -25,25 +29,18 @@ import { feedbackAudio, playFeedback } from '@/lib/vocabulary';
 import { playUserSound } from '@/lib/soundSettings';
 import { useAuth } from '@/auth/useAuth';
 
-type Phase = 'setup' | 'run' | 'done';
-type PlayMode = 'practice' | 'scored';
-
-type Answer = {
-  item: QuizItem;
-  picked: string;
-  /** null when the item cannot be judged (no key, or TKP weighting). */
-  correct: boolean | null;
-  points: number | null;
-};
+type Phase = QuizPhase;
+type PlayMode = QuizPlayMode;
+type Answer = QuizAnswer;
 
 const ROUND_SIZES = [10, 20, 50];
 const QUESTION_SECONDS = [30, 60, 90];
 const SESSION_MINUTES = [5, 10, 20];
 // Typed-in limits. Presets are shortcuts inside these ranges, not the range itself.
 const MIN_CARD_SECONDS = 5;
-const MAX_CARD_SECONDS = 400;
+const MAX_CARD_SECONDS = 600;
 const MIN_SESSION_MINUTES = 1;
-const MAX_SESSION_MINUTES = 300;
+const MAX_SESSION_MINUTES = 180;
 const TIMEOUT = 'TIMEOUT';
 
 function chip(active: boolean): string {
@@ -57,25 +54,34 @@ export default function CpnsQuizPage() {
   const { user } = useAuth();
   const soundOwner = user?.uid ?? 'anonymous';
 
-  const [category, setCategory] = useState('ALL');
-  const [size, setSize] = useState(10);
-  // Raw text in the custom round-size box. '' means a preset is active.
-  const [sizeDraft, setSizeDraft] = useState('');
-  const [mode, setMode] = useState<PlayMode>('practice');
-  const [timerMode, setTimerMode] = useState<QuizTimerMode>('question');
-  const [cardSeconds, setCardSeconds] = useState(60);
-  const [sessionMinutes, setSessionMinutes] = useState(10);
-  // Raw text in the two custom boxes. '' means "a preset is active".
-  const [cardSecondsDraft, setCardSecondsDraft] = useState('');
-  const [sessionMinutesDraft, setSessionMinutesDraft] = useState('');
+  // Read storage exactly once, before any state exists, so a reload lands the user
+  // back on the same question with the same answers and the same clock.
+  const [restored] = useState(() => (hasCpnsBank ? restoreSession(cpnsQuestions) : null));
+  const initial = restored?.setup ?? DEFAULT_QUIZ_SETUP;
 
-  const [phase, setPhase] = useState<Phase>('setup');
-  const [deck, setDeck] = useState<QuizItem[]>([]);
-  const [index, setIndex] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Answer[]>([]);
-  const [combo, setCombo] = useState(0);
+  const [category, setCategory] = useState(initial.category);
+  const [size, setSize] = useState(initial.size);
+  // Raw text in the custom round-size box. '' means a preset is active.
+  const [sizeDraft, setSizeDraft] = useState(initial.sizeDraft);
+  const [mode, setMode] = useState<PlayMode>(initial.mode);
+  const [timerMode, setTimerMode] = useState<QuizTimerMode>(initial.timerMode);
+  const [cardSeconds, setCardSeconds] = useState(initial.cardSeconds);
+  const [sessionMinutes, setSessionMinutes] = useState(initial.sessionMinutes);
+  // Raw text in the two custom boxes. '' means "a preset is active".
+  const [cardSecondsDraft, setCardSecondsDraft] = useState(initial.cardSecondsDraft);
+  const [sessionMinutesDraft, setSessionMinutesDraft] = useState(initial.sessionMinutesDraft);
+
+  const [phase, setPhase] = useState<Phase>(restored?.phase ?? 'setup');
+  const [deck, setDeck] = useState<QuizItem[]>(restored?.deck ?? []);
+  const [index, setIndex] = useState(restored?.index ?? 0);
+  const [selected, setSelected] = useState<string | null>(restored?.selected ?? null);
+  const [answers, setAnswers] = useState<Answer[]>(restored?.answers ?? []);
+  const [combo, setCombo] = useState(restored?.combo ?? 0);
   const [canAdvance, setCanAdvance] = useState(false);
+  const [showRestored, setShowRestored] = useState(Boolean(restored && restored.phase !== 'setup'));
+  // Cleared the moment a new round starts, so a fresh round never inherits the
+  // saved clock of the previous one.
+  const [resumeSeconds, setResumeSeconds] = useState<number | null>(restored?.timerLeft ?? null);
 
   const pool = useMemo(
     () => cpnsQuestions.filter((question) => {
@@ -93,7 +99,7 @@ export default function CpnsQuizPage() {
   const roundSize = Math.min(Math.max(1, size), maxRoundSize);
 
   const current = deck[index];
-  const finishedRef = useRef(false);
+  const finishedRef = useRef(restored?.phase === 'done');
   const advancingRef = useRef(false);
 
   const start = () => {
@@ -104,6 +110,8 @@ export default function CpnsQuizPage() {
     setAnswers([]);
     setCombo(0);
     setCanAdvance(false);
+    setResumeSeconds(null);
+    setShowRestored(false);
     finishedRef.current = false;
     advancingRef.current = false;
     setPhase('run');
@@ -116,11 +124,11 @@ export default function CpnsQuizPage() {
   }, []);
 
   const record = useCallback((item: QuizItem, picked: string) => {
+    const answer = toAnswer(item, picked);
+    const { correct } = answer;
     const judgeable = isJudgeable(item);
-    const correct = judgeable ? picked === item.answerKey : null;
-    const points = item.options.find((option) => option.key === picked)?.points ?? null;
 
-    setAnswers((previous) => [...previous, { item, picked, correct, points }]);
+    setAnswers((previous) => [...previous, answer]);
 
     if (judgeable) {
       const slot = correct ? 'quizCombo1' : 'quizIncorrect';
@@ -158,7 +166,48 @@ export default function CpnsQuizPage() {
     index,
     paused: selected !== null,
     onExpire,
+    initialLeft: resumeSeconds,
   });
+
+  // Persist every meaningful change, including the ticking clock, so a reload at
+  // any moment restores the round. Only IDs are written — see quizSession.ts.
+  useEffect(() => {
+    if (!hasCpnsBank) return;
+    saveSession({
+      version: QUIZ_SESSION_VERSION,
+      setup: {
+        category, size, sizeDraft, mode, timerMode,
+        cardSeconds, cardSecondsDraft, sessionMinutes, sessionMinutesDraft,
+      },
+      phase,
+      deckIds: deck.map((item) => item.id),
+      index,
+      selected,
+      answers: answers.map((answer) => ({ id: answer.item.id, picked: answer.picked })),
+      combo,
+      timerLeft: timer?.secondsLeft ?? null,
+    });
+  }, [
+    category, size, sizeDraft, mode, timerMode, cardSeconds, cardSecondsDraft,
+    sessionMinutes, sessionMinutesDraft, phase, deck, index, selected, answers,
+    combo, timer?.secondsLeft,
+  ]);
+
+  // Leave the round in place. A <Link href="/quiz"> would be a no-op here, because
+  // the phase is local state and the path does not change.
+  const exitRound = useCallback(() => {
+    clearSession();
+    finishedRef.current = false;
+    advancingRef.current = false;
+    setDeck([]);
+    setAnswers([]);
+    setIndex(0);
+    setSelected(null);
+    setCombo(0);
+    setResumeSeconds(null);
+    setShowRestored(false);
+    setPhase('setup');
+  }, []);
 
   // Same 350 ms guard as the vocab quiz so a double-tap cannot skip a question.
   useEffect(() => {
@@ -479,7 +528,16 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
       timer={timer}
       timerPaused={revealed}
       exitHref="/quiz"
+      onExit={exitRound}
     >
+      {showRestored && (
+        <div className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-border bg-muted p-3 text-xs" data-testid="quiz-restored-note">
+          <span>Round restored after reload — your answers and remaining time were kept.</span>
+          <button type="button" onClick={() => setShowRestored(false)}
+            className="shrink-0 font-bold text-muted-foreground hover:text-foreground"
+            aria-label="Dismiss restore notice">Dismiss</button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="mono-label rounded-full bg-muted px-3 py-1 text-xs font-bold">{current.badge}</span>
         <span className="mono-label flex items-center gap-2 text-muted-foreground">

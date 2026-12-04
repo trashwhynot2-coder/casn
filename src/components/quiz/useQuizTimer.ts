@@ -29,6 +29,12 @@ type Options = {
   /** True once the current question is answered; freezes a `question` timer. */
   paused: boolean;
   onExpire: () => void;
+  /**
+   * Seconds remaining from a restored round. Used on the FIRST countdown only —
+   * every later question starts from `seconds` as normal. Without this a reload
+   * would hand the user a fresh clock on the question they were halfway through.
+   */
+  initialLeft?: number | null;
 };
 
 function mmss(total: number): string {
@@ -36,7 +42,7 @@ function mmss(total: number): string {
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
 }
 
-export function useQuizTimer({ mode, seconds, index, paused, onExpire }: Options): QuizTimerState | null {
+export function useQuizTimer({ mode, seconds, index, paused, onExpire, initialLeft = null }: Options): QuizTimerState | null {
   const [secondsLeft, setSecondsLeft] = useState(seconds);
 
   // Keep the latest callbacks/flags in refs so the interval never needs to be
@@ -46,14 +52,25 @@ export function useQuizTimer({ mode, seconds, index, paused, onExpire }: Options
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const firedRef = useRef(false);
+  // Consumed once, so advancing to the next question never reuses the saved time.
+  const firstRunRef = useRef(true);
+  const initialRef = useRef(initialLeft);
+  initialRef.current = initialLeft;
+
+  const startingSeconds = (): number => {
+    const resume = firstRunRef.current && initialRef.current !== null ? initialRef.current : seconds;
+    firstRunRef.current = false;
+    return Math.max(0, Math.floor(resume));
+  };
 
   // Per-question mode: restart on advance, then tick down until answered.
   useEffect(() => {
     if (mode !== 'question') return;
-    setSecondsLeft(seconds);
+    const from = startingSeconds();
+    setSecondsLeft(from);
     firedRef.current = false;
     if (pausedRef.current) return;
-    let remaining = seconds;
+    let remaining = from;
     const id = window.setInterval(() => {
       if (pausedRef.current) {
         window.clearInterval(id);
@@ -75,7 +92,7 @@ export function useQuizTimer({ mode, seconds, index, paused, onExpire }: Options
   // Session mode: a single countdown for the whole round.
   useEffect(() => {
     if (mode !== 'session') return;
-    setSecondsLeft(seconds);
+    setSecondsLeft(startingSeconds());
     firedRef.current = false;
   }, [mode, seconds]);
 
