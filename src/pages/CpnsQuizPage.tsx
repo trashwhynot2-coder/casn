@@ -59,6 +59,8 @@ export default function CpnsQuizPage() {
 
   const [category, setCategory] = useState('ALL');
   const [size, setSize] = useState(10);
+  // Raw text in the custom round-size box. '' means a preset is active.
+  const [sizeDraft, setSizeDraft] = useState('');
   const [mode, setMode] = useState<PlayMode>('practice');
   const [timerMode, setTimerMode] = useState<QuizTimerMode>('question');
   const [cardSeconds, setCardSeconds] = useState(60);
@@ -84,13 +86,19 @@ export default function CpnsQuizPage() {
     [category, mode],
   );
 
+  // The pool shrinks when the category or scoring mode changes, so the requested
+  // size is a request, not a promise. Clamp it to what actually exists — the same
+  // way the vocabulary quiz does Math.min(Math.max(1, requestedCount), available).
+  const maxRoundSize = Math.max(pool.length, 1);
+  const roundSize = Math.min(Math.max(1, size), maxRoundSize);
+
   const current = deck[index];
   const finishedRef = useRef(false);
   const advancingRef = useRef(false);
 
   const start = () => {
     // Shuffle the QUESTIONS. The options inside each item stay in printed order.
-    setDeck(shuffleCpns(pool).slice(0, size).map(cpnsQuizItem));
+    setDeck(shuffleCpns(pool).slice(0, roundSize).map(cpnsQuizItem));
     setIndex(0);
     setSelected(null);
     setAnswers([]);
@@ -236,11 +244,22 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
             <p className="mono-label mb-3 text-muted-foreground">Questions per round</p>
             <div className="flex flex-wrap gap-2">
               {ROUND_SIZES.map((value) => (
-                <button key={value} type="button" onClick={() => setSize(value)} aria-pressed={size === value} className={chip(size === value)}>
+                <button key={value} type="button"
+                  onClick={() => { setSize(value); setSizeDraft(''); }}
+                  aria-pressed={!sizeDraft && roundSize === value}
+                  className={chip(!sizeDraft && roundSize === value)}>
                   {value}
                 </button>
               ))}
             </div>
+            <NumberField
+              id="quiz-custom-round-size"
+              min={1} max={maxRoundSize}
+              draft={sizeDraft} value={roundSize}
+              onDraft={setSizeDraft} onValue={setSize}
+              hint={`questions, up to ${pool.length.toLocaleString()}`}
+              testId="input-quiz-custom-round-size"
+            />
           </div>
 
           <div>
@@ -326,7 +345,10 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
               data-testid="button-start-quiz">
               <Shuffle size={16} /> Start round
             </button>
-            <span className="text-xs text-muted-foreground">{pool.length.toLocaleString()} available</span>
+            <span className="text-xs text-muted-foreground">
+              {pool.length.toLocaleString()} available
+              {pool.length > 0 && roundSize !== size && ` · round will be ${roundSize.toLocaleString()}`}
+            </span>
           </div>
         </section>
       </div>

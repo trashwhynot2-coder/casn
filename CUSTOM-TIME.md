@@ -156,9 +156,9 @@ and it starts at `25:00`.
 
 ---
 
-## 9. Reuse it for anything — three steps
+## 9. Worked example: questions per round
 
-Say you want a typeable **round size** too:
+The same three steps, now actually applied.
 
 ```tsx
 // 1. two pieces of state
@@ -167,27 +167,72 @@ const [sizeDraft, setSizeDraft] = useState('');
 
 // 2. presets clear the draft, and only highlight when the draft is empty
 onClick={() => { setSize(value); setSizeDraft(''); }}
-aria-pressed={!sizeDraft && size === value}
+aria-pressed={!sizeDraft && roundSize === value}
 
 // 3. drop in the field
 <NumberField
-  id="quiz-custom-size"
-  min={1} max={pool.length}
-  draft={sizeDraft} value={size}
+  id="quiz-custom-round-size"
+  min={1} max={maxRoundSize}
+  draft={sizeDraft} value={roundSize}
   onDraft={setSizeDraft} onValue={setSize}
   hint={`questions, up to ${pool.length.toLocaleString()}`}
-  testId="input-quiz-custom-size"
+  testId="input-quiz-custom-round-size"
 />
 ```
 
-That is the entire recipe. Nothing else in the quiz needs to change, because `size` was
-already the number the round builder reads.
+Presets stay 10 / 20 / 50; you can now type anything from **1 up to the size of the pool**
+(3,582 for All, 1,235 for TWK, 3 for Figural).
+
+---
+
+## 9b. The wrinkle: a `max` that moves
+
+The timer ranges are constants — 600 seconds is always 600. The round-size maximum is
+**`pool.length`**, and the pool changes when you switch category or scoring mode. So a
+committed value can go stale without the user touching the box:
+
+```
+request 50, category = All      → pool 3,582 → round of 50   ✓
+switch category to Figural      → pool 3     → round of 50?? ✗ only 3 exist
+```
+
+The wrong fix is an effect that rewrites `size` when `pool` changes — that fights the user
+and can loop. The right fix is to **treat the state as a request and derive the truth**:
+
+```tsx
+const maxRoundSize = Math.max(pool.length, 1);          // never let max drop below min
+const roundSize    = Math.min(Math.max(1, size), maxRoundSize);
+```
+
+Then use `roundSize` everywhere it matters:
+
+- `start()` slices with `roundSize`, not `size`
+- `NumberField value={roundSize}` so blur reconciles to the real number
+- the chip highlight compares against `roundSize`
+- and the UI says so out loud when they differ:
+
+```tsx
+{pool.length > 0 && roundSize !== size && ` · round will be ${roundSize}`}
+```
+
+Your vocabulary quiz already does exactly this at `App.tsx:1913`:
+
+```tsx
+const count = Math.min(Math.max(1, requestedCount), Math.max(available, 1));
+```
+
+**Rule: when the bound is dynamic, store the request and derive the effective value.** Never
+mutate state just to keep it inside a range that moved.
+
+One more detail: `Math.max(pool.length, 1)` matters because an empty category would otherwise
+give `min={1} max={0}` — an invalid range. The Start button is already disabled at zero, but
+the input should still be well-formed.
 
 ---
 
 ## 10. How it is tested
 
-`tests/cpnsQuiz.test.tsx` pins each rule so a future edit cannot quietly break it:
+`tests/cpnsQuiz.test.tsx` pins each rule (23 tests in that file) so a future edit cannot quietly break it:
 
 | test | rule |
 |---|---|
@@ -198,6 +243,11 @@ already the number the round builder reads.
 | clears the custom box when a preset is clicked | box empties, `30s` becomes `aria-pressed` |
 | uses a typed-in whole-round time | `25` → badge `25:00` |
 | `clampInt` × 3 | sandwich, decimal rounding, `NaN`/`Infinity` → min |
+| uses a typed-in round size | `2` → header reads "of 2" |
+| clamps a round size larger than the pool | `9999` → `3` on blur (mock bank has 3) |
+| clamps a round size below one | `0` → `1` |
+| clears the round-size box when a preset is clicked | box empties |
+| re-clamps when a smaller category is chosen | request 10 + TWK → "round will be 1", header "of 1" |
 
 The "too big" test deliberately asserts the draft is **unchanged while typing** and only
 reconciled on blur — that is the behaviour most easy to regress.

@@ -1,25 +1,32 @@
-# CPNS quiz at `/quiz` — typeable timer + clickable source PDFs
+# CPNS quiz at `/quiz` — typeable time & round size, clickable source PDFs
 
-**Complete package. Supersedes every earlier quiz zip** (`casn-quiz-merge.zip`,
-`casn-quiz-complete.zip`). Apply this one only. **24 files: 11 new, 13 replaced. No `npm install`.**
+**Complete package. Supersedes every earlier quiz zip.** Apply this one only.
+**24 files: 11 new, 13 replaced. No `npm install`.**
 
 👉 **`CUSTOM-TIME.md` is the lesson you asked for** — how the typeable number field works,
 why each line is there, and how to reuse it for any other setting.
 
 ---
 
-## New in this version: type your own time
+## New in this version: type your own time **and round size**
 
-Both timer modes now have a **Custom** box, built on the same pattern as your existing
+Three **Custom** boxes, all built on the same pattern as your existing
 "Custom … cards, up to 7,972" input.
 
 | mode | presets | typed range |
 |---|---|---|
 | Per question | 30s · 60s · 90s | **5–600** seconds |
 | Whole round | 5 · 10 · 20 min | **1–180** minutes |
+| **Questions per round** | 10 · 20 · 50 | **1 – pool size** (3,582 for All, 1,235 TWK, 3 Figural) |
 
 Type `45` → the badge counts down from `45s`. Type `9999` → clamped to `600`, and the box
 corrects itself to `600` when you leave it. Clear the box → your previous value survives.
+
+Round size has one extra wrinkle: its maximum is the **pool size**, which changes with the
+category and scoring mode. So the stored number is treated as a *request* and the effective
+size is derived — `roundSize = Math.min(Math.max(1, size), Math.max(pool.length, 1))`. Ask for
+50 then switch to Figural (3 questions) and the UI says "round will be 3" instead of lying.
+See `CUSTOM-TIME.md` §9b.
 
 The short version of the pattern:
 
@@ -103,7 +110,7 @@ src/components/quiz/SourceLink.tsx      clickable provenance line
 src/components/quiz/NumberField.tsx     typeable number field  ← NEW
 src/pages/CpnsQuizPage.tsx              setup → run → results
 tests/cpnsQuizItem.test.ts              8 adapter tests over the whole bank
-tests/cpnsQuiz.test.tsx                 18 page tests (incl. 9 for the custom time)
+tests/cpnsQuiz.test.tsx                 23 page tests (14 for the custom fields)
 tests/cpnsSource.test.ts                9 deep-link tests
 ```
 
@@ -150,12 +157,12 @@ npm test
 npm run dev
 ```
 
-Open **http://localhost:5173/quiz**, type a time in the Custom box, press Start.
+Open **http://localhost:5173/quiz**, type a round size and a time, press Start.
 
 Gates with these files in place:
 
 - `npm run typecheck` — clean
-- `npm test` — **21 files / 144 tests passed** (43 s)
-- `npm run build` — ✓ 9.04 s
+- `npm test` — **21 files / 149 tests passed** (43 s)
+- `npm run build` — ✓ 8.98 s
 
 The 14 vocabulary-dependent test files remain skipped while `vocab-n1..n5.csv` are absent.

@@ -178,6 +178,61 @@ describe('CPNS quiz at /quiz', () => {
     expect(screen.getByTestId('quiz-timer').textContent).toContain('60s');
   });
 
+  it('uses a typed-in round size', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    fireEvent.change(screen.getByTestId('input-quiz-custom-round-size'), { target: { value: '2' } });
+    await startRound();
+    expect(await screen.findByText('of 2')).toBeTruthy();
+  });
+
+  it('clamps a round size larger than the pool', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-round-size') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '9999' } });
+    expect(box.value).toBe('9999');    // untouched while typing
+    fireEvent.blur(box);
+    expect(box.value).toBe('3');       // the mock bank holds 3 questions
+
+    await startRound();
+    expect(await screen.findByText('of 3')).toBeTruthy();
+  });
+
+  it('clamps a round size below one', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-round-size') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '0' } });
+    fireEvent.blur(box);
+    expect(box.value).toBe('1');
+  });
+
+  it('clears the round-size box when a preset is clicked', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-round-size') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '20' }));
+    expect(box.value).toBe('');
+  });
+
+  it('re-clamps the round when a smaller category is chosen', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    // Default request is 10; the TWK slice of the mock bank has a single question.
+    fireEvent.click(screen.getByRole('button', { name: /^TWK \(/ }));
+    expect(await screen.findByText(/round will be 1/)).toBeTruthy();
+
+    await startRound();
+    expect(await screen.findByText('of 1')).toBeTruthy();
+  });
+
   it('uses a typed-in per-question time', async () => {
     render(<App />);
     await screen.findByTestId('quiz-setup');
