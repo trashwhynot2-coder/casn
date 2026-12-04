@@ -13,11 +13,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { ArrowRight, ChevronLeft, FileText, RotateCcw, Shuffle, Target } from 'lucide-react';
+import { ArrowRight, ChevronLeft, RotateCcw, Shuffle, Target } from 'lucide-react';
 import { cpnsCategories, cpnsCountByCategory, cpnsQuestions, hasCpnsBank, shuffleCpns } from '@/lib/cpnsBank';
 import { bestWeightedKey, cpnsQuizItem, isJudgeable, type QuizItem } from '@/lib/quizItem';
 import { QuizFrame } from '@/components/quiz/QuizFrame';
 import { ChoiceButtons } from '@/components/quiz/ChoiceButtons';
+import { SourceLink } from '@/components/quiz/SourceLink';
+import { NumberField } from '@/components/quiz/NumberField';
 import { useQuizTimer, type QuizTimerMode } from '@/components/quiz/useQuizTimer';
 import { feedbackAudio, playFeedback } from '@/lib/vocabulary';
 import { playUserSound } from '@/lib/soundSettings';
@@ -37,6 +39,11 @@ type Answer = {
 const ROUND_SIZES = [10, 20, 50];
 const QUESTION_SECONDS = [30, 60, 90];
 const SESSION_MINUTES = [5, 10, 20];
+// Typed-in limits. Presets are shortcuts inside these ranges, not the range itself.
+const MIN_CARD_SECONDS = 5;
+const MAX_CARD_SECONDS = 600;
+const MIN_SESSION_MINUTES = 1;
+const MAX_SESSION_MINUTES = 180;
 const TIMEOUT = 'TIMEOUT';
 
 function chip(active: boolean): string {
@@ -56,6 +63,9 @@ export default function CpnsQuizPage() {
   const [timerMode, setTimerMode] = useState<QuizTimerMode>('question');
   const [cardSeconds, setCardSeconds] = useState(60);
   const [sessionMinutes, setSessionMinutes] = useState(10);
+  // Raw text in the two custom boxes. '' means "a preset is active".
+  const [cardSecondsDraft, setCardSecondsDraft] = useState('');
+  const [sessionMinutesDraft, setSessionMinutesDraft] = useState('');
 
   const [phase, setPhase] = useState<Phase>('setup');
   const [deck, setDeck] = useState<QuizItem[]>([]);
@@ -265,22 +275,48 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
               ))}
             </div>
             {timerMode === 'question' && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {QUESTION_SECONDS.map((value) => (
-                  <button key={value} type="button" onClick={() => setCardSeconds(value)} aria-pressed={cardSeconds === value} className={chip(cardSeconds === value)}>
-                    {value}s
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {QUESTION_SECONDS.map((value) => (
+                    <button key={value} type="button"
+                      onClick={() => { setCardSeconds(value); setCardSecondsDraft(''); }}
+                      aria-pressed={!cardSecondsDraft && cardSeconds === value}
+                      className={chip(!cardSecondsDraft && cardSeconds === value)}>
+                      {value}s
+                    </button>
+                  ))}
+                </div>
+                <NumberField
+                  id="quiz-custom-card-seconds"
+                  min={MIN_CARD_SECONDS} max={MAX_CARD_SECONDS}
+                  draft={cardSecondsDraft} value={cardSeconds}
+                  onDraft={setCardSecondsDraft} onValue={setCardSeconds}
+                  hint={`seconds per question, ${MIN_CARD_SECONDS}–${MAX_CARD_SECONDS}`}
+                  testId="input-quiz-custom-card-seconds"
+                />
+              </>
             )}
             {timerMode === 'session' && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {SESSION_MINUTES.map((value) => (
-                  <button key={value} type="button" onClick={() => setSessionMinutes(value)} aria-pressed={sessionMinutes === value} className={chip(sessionMinutes === value)}>
-                    {value} min
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {SESSION_MINUTES.map((value) => (
+                    <button key={value} type="button"
+                      onClick={() => { setSessionMinutes(value); setSessionMinutesDraft(''); }}
+                      aria-pressed={!sessionMinutesDraft && sessionMinutes === value}
+                      className={chip(!sessionMinutesDraft && sessionMinutes === value)}>
+                      {value} min
+                    </button>
+                  ))}
+                </div>
+                <NumberField
+                  id="quiz-custom-session-minutes"
+                  min={MIN_SESSION_MINUTES} max={MAX_SESSION_MINUTES}
+                  draft={sessionMinutesDraft} value={sessionMinutes}
+                  onDraft={setSessionMinutesDraft} onValue={setSessionMinutes}
+                  hint={`minutes for the whole round, ${MIN_SESSION_MINUTES}–${MAX_SESSION_MINUTES}`}
+                  testId="input-quiz-custom-session-minutes"
+                />
+              </>
             )}
           </div>
 
@@ -392,9 +428,12 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
                     <p className="mt-2 whitespace-pre-line text-sm leading-6">{answer.item.explanation}</p>
                   </details>
                 )}
-                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <FileText size={11} /> {answer.item.source}
-                </p>
+                <SourceLink
+                  sourceFile={answer.item.sourceFile}
+                  page={answer.item.page}
+                  label={answer.item.source}
+                  className="mt-2 text-[11px] text-muted-foreground"
+                />
               </article>
             ))}
           </div>
@@ -471,8 +510,7 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
       )}
 
       <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
-        <FileText size={13} />
-        <span>{current.source}</span>
+        <SourceLink sourceFile={current.sourceFile} page={current.page} label={current.source} />
         {current.note && <span className="rounded-full border border-border px-2 py-0.5">{current.note}</span>}
         {combo > 1 && <span className="rounded-full border border-border px-2 py-0.5">combo ×{combo}</span>}
         <span className="ml-auto">Keys 1–{current.options.length} to answer · Enter to continue</span>

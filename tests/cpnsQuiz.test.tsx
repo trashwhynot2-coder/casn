@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { clampInt } from '@/components/quiz/NumberField';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 
@@ -160,10 +161,94 @@ describe('CPNS quiz at /quiz', () => {
     expect(screen.getByTestId('quiz-answer-2').textContent).toContain('#1');
   });
 
+  it('links the provenance line to the source PDF at its page', async () => {
+    render(<App />);
+    await startRound();
+
+    const link = screen.getByTestId('quiz-source-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/attached_assets/data/SOAL%20TWK.pdf#page=12');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noreferrer');
+    expect(link.textContent).toContain('SOAL TWK.pdf · p.12');
+  });
+
   it('renders the shared timer badge', async () => {
     render(<App />);
     await startRound();
     expect(screen.getByTestId('quiz-timer').textContent).toContain('60s');
+  });
+
+  it('uses a typed-in per-question time', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    fireEvent.change(screen.getByTestId('input-quiz-custom-card-seconds'), { target: { value: '45' } });
+    await startRound();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('45s');
+  });
+
+  it('clamps a typed time that is too big, and says so in the box on blur', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-card-seconds') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '9999' } });
+    expect(box.value).toBe('9999');       // the draft is left alone while typing
+    fireEvent.blur(box);
+    expect(box.value).toBe('600');        // then reconciled to what the app will use
+
+    await startRound();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('600s');
+  });
+
+  it('clamps a typed time that is too small', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-card-seconds') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '1' } });
+    fireEvent.blur(box);
+    expect(box.value).toBe('5');
+  });
+
+  it('does not commit a value when the box is cleared', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-card-seconds') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '45' } });
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.blur(box);
+    expect(box.value).toBe('');
+
+    await startRound();
+    // Still the committed 45, not the minimum — Number('') is 0, and the guard caught it.
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('45s');
+  });
+
+  it('clears the custom box when a preset is clicked', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    const box = screen.getByTestId('input-quiz-custom-card-seconds') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: '30s' }));
+    expect(box.value).toBe('');
+    expect(screen.getByRole('button', { name: '30s' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('uses a typed-in whole-round time', async () => {
+    render(<App />);
+    await screen.findByTestId('quiz-setup');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Whole round' }));
+    const box = screen.getByTestId('input-quiz-custom-session-minutes') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '25' } });
+    fireEvent.blur(box);
+    expect(box.value).toBe('25');
+
+    await startRound();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('25:00');
   });
 
   it('sends the old /cpns bookmark to /quiz', async () => {
@@ -178,5 +263,25 @@ describe('CPNS quiz at /quiz', () => {
     render(<App />);
     expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
     expect(window.location.pathname).toBe('/jlpt-quiz');
+  });
+});
+
+describe('clampInt', () => {
+  it('sandwiches a value between min and max', () => {
+    expect(clampInt(45, 5, 600)).toBe(45);
+    expect(clampInt(9999, 5, 600)).toBe(600);
+    expect(clampInt(1, 5, 600)).toBe(5);
+    expect(clampInt(5, 5, 600)).toBe(5);
+    expect(clampInt(600, 5, 600)).toBe(600);
+  });
+
+  it('rounds decimals rather than rejecting them', () => {
+    expect(clampInt(45.6, 5, 600)).toBe(46);
+    expect(clampInt(45.4, 5, 600)).toBe(45);
+  });
+
+  it('falls back to the minimum for non-finite input', () => {
+    expect(clampInt(Number.NaN, 5, 600)).toBe(5);
+    expect(clampInt(Number.POSITIVE_INFINITY, 5, 600)).toBe(5);
   });
 });

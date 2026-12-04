@@ -17,6 +17,7 @@
  */
 
 import { tkpScoreMap, type CpnsQuestion } from '@/lib/cpnsBank';
+import { cpnsPageNumber } from '@/lib/cpnsSource';
 
 /**
  * How a pick is judged:
@@ -49,6 +50,10 @@ export type QuizItem = {
   explanation: string;
   /** Provenance line: "SOAL TWK.pdf · p.12". */
   source: string;
+  /** Raw provenance, kept so the UI can deep-link into the PDF at `page`. */
+  sourceFile: string;
+  /** 1-based page in the source PDF, or 0 when unknown. */
+  page: number;
   /** Parser review flags, humanised. */
   note: string;
 };
@@ -80,6 +85,8 @@ export function cpnsQuizItem(question: CpnsQuestion): QuizItem {
     scoring,
     explanation: question.explanation,
     source: [question.sourceFile, question.page && `p.${question.page}`].filter(Boolean).join(' · '),
+    sourceFile: question.sourceFile,
+    page: cpnsPageNumber(question.page),
     note: question.reviewReason.replace(/;/g, ', '),
   };
 }
