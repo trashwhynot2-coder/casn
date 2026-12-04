@@ -44,7 +44,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import CpnsPracticePage from '@/pages/CpnsPracticePage';
+import CpnsQuizPage from '@/pages/CpnsQuizPage';
 import { DeviceSessionsPage } from '@/pages/DeviceSessionsPage';
 import { RealJlptSimulation } from '@/components/RealJlptSimulation';
 import { RealN4Simulation } from '@/components/RealN4Simulation';
@@ -192,27 +192,27 @@ type BonusTaskDef = {
   targets: number[];      // possible daily targets — one is drawn per day by the date seed
   unitPts: number;        // points per completed step, up to the target
   progress: (entries: HistoryEntry[]) => number;
-  goto: '/quiz' | '/exam';
+  goto: '/quiz' | '/exam' | '/jlpt-quiz';
 };
 const quizEntries = (entries: HistoryEntry[]) => entries.filter((entry) => !isJlptHistoryEntry(entry));
 const BONUS_TASK_POOL: BonusTaskDef[] = [
-  { key: 'cards',   title: (t) => `Answer ${t} cards`, targets: [20, 30, 45], unitPts: 1, progress: (es) => es.reduce((sum, entry) => sum + entry.total, 0), goto: '/quiz' },
-  { key: 'correct', title: (t) => `Get ${t} answers right`, targets: [10, 20, 30], unitPts: 2, progress: (es) => es.reduce((sum, entry) => sum + entry.score, 0), goto: '/quiz' },
-  { key: 'strong',  title: (t) => `Score 80% or more in ${t} round${t === 1 ? '' : 's'}`, targets: [1, 2], unitPts: 25, progress: (es) => es.filter((entry) => entry.total > 0 && entry.score / entry.total >= 0.8).length, goto: '/quiz' },
-  { key: 'perfect', title: () => 'Finish a 100% perfect round', targets: [1], unitPts: 40, progress: (es) => es.filter((entry) => entry.total >= 5 && entry.score === entry.total).length, goto: '/quiz' },
+  { key: 'cards',   title: (t) => `Answer ${t} cards`, targets: [20, 30, 45], unitPts: 1, progress: (es) => es.reduce((sum, entry) => sum + entry.total, 0), goto: '/jlpt-quiz' },
+  { key: 'correct', title: (t) => `Get ${t} answers right`, targets: [10, 20, 30], unitPts: 2, progress: (es) => es.reduce((sum, entry) => sum + entry.score, 0), goto: '/jlpt-quiz' },
+  { key: 'strong',  title: (t) => `Score 80% or more in ${t} round${t === 1 ? '' : 's'}`, targets: [1, 2], unitPts: 25, progress: (es) => es.filter((entry) => entry.total > 0 && entry.score / entry.total >= 0.8).length, goto: '/jlpt-quiz' },
+  { key: 'perfect', title: () => 'Finish a 100% perfect round', targets: [1], unitPts: 40, progress: (es) => es.filter((entry) => entry.total >= 5 && entry.score === entry.total).length, goto: '/jlpt-quiz' },
   { key: 'jlpt',    title: (t) => `Complete ${t} JLPT practice test${t === 1 ? '' : 's'}`, targets: [1, 2], unitPts: 25, progress: (es) => es.filter(isJlptHistoryEntry).length, goto: '/exam' },
-  { key: 'decks',   title: (t) => `Practice from ${t} different decks`, targets: [2, 3], unitPts: 20, progress: (es) => new Set(quizEntries(es).map((entry) => entry.level ?? 'Unknown')).size, goto: '/quiz' },
+  { key: 'decks',   title: (t) => `Practice from ${t} different decks`, targets: [2, 3], unitPts: 20, progress: (es) => new Set(quizEntries(es).map((entry) => entry.level ?? 'Unknown')).size, goto: '/jlpt-quiz' },
 ];
 // FNV-1a over the date string -> deterministic seed for that day's task draw.
 function dayHash(key: string) { let h = 2166136261; for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-type DailyBonusTask = { key: string; title: string; target: number; unitPts: number; progress: number; earned: number; done: boolean; goto: '/quiz' | '/exam' };
+type DailyBonusTask = { key: string; title: string; target: number; unitPts: number; progress: number; earned: number; done: boolean; goto: '/quiz' | '/exam' | '/jlpt-quiz' };
 function pickDayTasks(dayKey: string): Array<Omit<DailyBonusTask, 'progress' | 'earned' | 'done'>> {
   const seed = (dayHash(`kotoba-bonus:${dayKey}`) || 7) % 2147483646;
   const rotating = seededShuffle(BONUS_TASK_POOL, seed).slice(0, Math.max(0, DAILY_TASK_COUNT - 1));
   // separate LCG stream for the target draw so shuffle and targets don't correlate
   let s = (seed + 1013904223) % 2147483647; if (s <= 0) s += 2147483646;
   const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-  const warmup = { key: 'warmup', title: 'Finish 1 quiz round', target: 1, unitPts: WARMUP_ROUND_PTS, goto: '/quiz' as const };
+  const warmup = { key: 'warmup', title: 'Finish 1 quiz round', target: 1, unitPts: WARMUP_ROUND_PTS, goto: '/jlpt-quiz' as const };
   return [warmup, ...rotating.map((def) => {
     const target = def.targets[Math.floor(rand() * def.targets.length)] ?? def.targets[0];
     return { key: def.key, title: def.title(target), target, unitPts: def.unitPts, goto: def.goto };
@@ -882,7 +882,8 @@ const APP_NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'Base camp', icon: Home },
   { href: '/review', label: 'Card library', icon: BookOpen },
   { href: '/cabinet', label: 'Cabinet', icon: Layers3 },
-  { href: '/quiz', label: 'Quiz deck', icon: Target },
+  { href: '/quiz', label: 'CPNS quiz', icon: ClipboardList },
+  { href: '/jlpt-quiz', label: 'Quiz deck', icon: Target },
   { href: '/exam', label: 'JLPT exam', icon: GraduationCap },
   { href: '/jlpt-simulation', label: 'JLPT simulation', icon: ClipboardCheck },
   { href: '/custom', label: 'My words', icon: BookPlus },
@@ -897,7 +898,8 @@ const APP_NAV_HINTS: Record<string, string> = {
   '/': 'Your starting point',
   '/review': 'Practice vocabulary cards',
   '/cabinet': 'Search and save words',
-  '/quiz': 'Choose a practice deck',
+  '/quiz': 'Practice CPNS questions',
+  '/jlpt-quiz': 'Choose a practice deck',
   '/exam': 'Practice a JLPT level',
   '/jlpt-simulation': 'Full-length practice tests',
   '/custom': 'Your own vocabulary',
@@ -1073,7 +1075,7 @@ function AccountMenu() {
 }
 
 const LOBBY_MODES = [
-  { id: 'ranked', label: 'Ranked', action: 'Play ranked', hint: 'Set up your round', href: '/quiz?setup=ranked', icon: Trophy },
+  { id: 'ranked', label: 'Ranked', action: 'Play ranked', hint: 'Set up your round', href: '/jlpt-quiz?setup=ranked', icon: Trophy },
   { id: 'casual', label: 'Casual', action: 'Practice casually', hint: 'Build your own round', href: '/quiz?setup=casual', icon: Play },
   { id: 'trials', label: 'Trials', action: 'Open JLPT trials', hint: 'Choose your level', href: '/exam', icon: GraduationCap },
   { id: 'archive', label: 'Archive', action: 'Explore the archive', hint: 'Browse your words', href: '/cabinet', icon: BookOpen },
@@ -1429,7 +1431,7 @@ function ArchiveLobby() {
         <nav className="archive-lobby__dock" aria-label="Main navigation">
           <Link href="/review" className="archive-lobby__dock-link" data-testid="home-dock-library"><BookOpen size={18} /><span>Library</span></Link>
           <Link href="/exam" className="archive-lobby__dock-link" data-testid="home-dock-exam"><GraduationCap size={18} /><span>Exam</span></Link>
-          <Link href="/cpns" className="archive-lobby__dock-link" data-testid="home-dock-cpns"><ClipboardList size={18} /><span>CPNS</span></Link>
+          <Link href="/quiz" className="archive-lobby__dock-link" data-testid="home-dock-cpns"><ClipboardList size={18} /><span>CPNS</span></Link>
           <Link href="/bonus" className="archive-lobby__dock-link" data-testid="home-dock-missions"><Gift size={18} /><span>Missions</span></Link>
         </nav>
       </footer>
@@ -1810,7 +1812,7 @@ function Cabinet() {
         <h1 className="font-serif text-heading-lg">Browse your words</h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Browse built-in and personal cards, or choose a separate read-only slot under “Published by admin”. Published slots do not count toward your 10 personal save slots.</p>
       </div>
-      <Link href={selectedPublishedId ? `/quiz?setup=casual&sharedDeck=${encodeURIComponent(selectedPublishedId)}` : "/quiz"} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-buttons bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))] transition-transform hover:-translate-y-0.5" data-testid="button-cabinet-practice">Practice a deck <ArrowRight size={15} /></Link>
+      <Link href={selectedPublishedId ? `/jlpt-quiz?setup=casual&sharedDeck=${encodeURIComponent(selectedPublishedId)}` : "/jlpt-quiz"} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-buttons bg-[hsl(var(--primary))] px-4 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))] transition-transform hover:-translate-y-0.5" data-testid="button-cabinet-practice">Practice a deck <ArrowRight size={15} /></Link>
     </section>
     <section className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4" data-testid="cabinet-stats">
       <StatCard icon={Layers3} label="In the cabinet" value={(vocabulary.length + myWords.length).toLocaleString()} note={myWords.length > 0 ? `${myWords.length} of them yours` : 'across five levels'} color="hsl(194 71% 42%)" />
@@ -2002,7 +2004,7 @@ function QuizSetupPanel({ title }: { title: 'Casual' | 'Ranked' }) {
         </div>
         <div className="mt-8 flex items-center justify-between gap-4 rounded-2xl border border-border bg-muted/50 p-4" data-testid={testId('quiz-answer-sound-setting')}><span className="mono-label text-muted-foreground">Sounds</span><SoundSettings mode="quiz" /></div>
         <div className="mt-9 grid gap-3 sm:grid-cols-2">
-          <button onClick={() => setLocation(`/quiz?run=1&discovery=${discoveryFilter}&count=${Math.min(Math.max(1, Math.floor(count)), available)}&decks=${decks.join(',')}&partOfSpeech=${encodeURIComponent(partOfSpeechFilter)}${sharedDeckQuery}&direction=${direction}&timerMode=${timerMode}&cardSeconds=${cardSeconds}&sessionSeconds=${sessionMinutes * 60}${decks.includes('FAVORITES') ? `&listId=${savedListId}` : ''}`)} disabled={!discoveryReady || shared.loading || available === 0} className="flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] py-3.5 text-sm font-bold text-[hsl(var(--primary-foreground))] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" data-testid={testId('button-start-quiz')}><Play size={16} fill="currentColor" /> Standard round <ArrowRight size={16} /></button>
+          <button onClick={() => setLocation(`/jlpt-quiz?run=1&discovery=${discoveryFilter}&count=${Math.min(Math.max(1, Math.floor(count)), available)}&decks=${decks.join(',')}&partOfSpeech=${encodeURIComponent(partOfSpeechFilter)}${sharedDeckQuery}&direction=${direction}&timerMode=${timerMode}&cardSeconds=${cardSeconds}&sessionSeconds=${sessionMinutes * 60}${decks.includes('FAVORITES') ? `&listId=${savedListId}` : ''}`)} disabled={!discoveryReady || shared.loading || available === 0} className="flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] py-3.5 text-sm font-bold text-[hsl(var(--primary-foreground))] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40" data-testid={testId('button-start-quiz')}><Play size={16} fill="currentColor" /> Standard round <ArrowRight size={16} /></button>
         </div>
       </section>
     </div>
@@ -2195,13 +2197,13 @@ function QuizActive({ params, shared }: { params: URLSearchParams; shared: Retur
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (sharedDeckId && !published) return <div className="p-10"><p>This shared deck is no longer available to you.</p><Link href="/quiz" className="mt-3 inline-block font-bold underline">Choose another deck</Link></div>;
-  if (sharedDeckId && sharedSubgroupIds?.length && !publishedSubgroups.length) return <div className="p-10"><p>One or more selected subgroups are no longer available in this published deck.</p><Link href={`/quiz?setup=casual&sharedDeck=${encodeURIComponent(sharedDeckId)}`} className="mt-3 inline-block font-bold underline">Choose another subgroup</Link></div>;
-  if (!word) return <div className="p-10"><p>No {discoveryFilter === 'all' ? 'matching' : discoveryFilter} cards with meanings available. Add missing meanings in My words or choose another filter.</p><Link href="/quiz" className="mt-3 inline-block font-bold underline">Change practice filters</Link></div>;
+  if (sharedDeckId && !published) return <div className="p-10"><p>This shared deck is no longer available to you.</p><Link href="/jlpt-quiz" className="mt-3 inline-block font-bold underline">Choose another deck</Link></div>;
+  if (sharedDeckId && sharedSubgroupIds?.length && !publishedSubgroups.length) return <div className="p-10"><p>One or more selected subgroups are no longer available in this published deck.</p><Link href={`/jlpt-quiz?setup=casual&sharedDeck=${encodeURIComponent(sharedDeckId)}`} className="mt-3 inline-block font-bold underline">Choose another subgroup</Link></div>;
+  if (!word) return <div className="p-10"><p>No {discoveryFilter === 'all' ? 'matching' : discoveryFilter} cards with meanings available. Add missing meanings in My words or choose another filter.</p><Link href="/jlpt-quiz" className="mt-3 inline-block font-bold underline">Change practice filters</Link></div>;
 
   const progress = ((index + (selected ? 1 : 0)) / cards.length) * 100;
   return <div className="mx-auto max-w-[900px] px-5 py-8 pb-28 md:px-10 md:py-14 md:pb-12">
-     <div className="mb-8 flex items-center justify-between"><div><p className="mono-label text-muted-foreground">Live round / {deckLabel}</p><p className="mt-2 text-sm font-bold">Card {String(index + 1).padStart(2, '0')} <span className="font-normal text-muted-foreground">of {cards.length}</span></p></div><div className="flex items-center gap-2">{timerMode === 'question' ? <span className={cx('mono-label flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold', selected ? 'border-border text-muted-foreground' : timeLeft <= 5 ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.14)] text-[hsl(var(--accent))]' : 'border-border text-muted-foreground')} data-testid="quiz-timer"><Clock3 size={14} /> {timeLeft}s</span> : <span className={cx('mono-label flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold', sessionTimeLeft <= 30 ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.14)] text-[hsl(var(--accent))]' : 'border-border text-muted-foreground')} data-testid="quiz-timer"><Clock3 size={14} /> {String(Math.floor(sessionTimeLeft / 60)).padStart(2, '0')}:{String(sessionTimeLeft % 60).padStart(2, '0')}</span>}<SoundMuteButton mode="quiz" /><Link href="/quiz" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted" data-testid="button-quit-quiz"><X size={15} /> Exit</Link></div></div>
+     <div className="mb-8 flex items-center justify-between"><div><p className="mono-label text-muted-foreground">Live round / {deckLabel}</p><p className="mt-2 text-sm font-bold">Card {String(index + 1).padStart(2, '0')} <span className="font-normal text-muted-foreground">of {cards.length}</span></p></div><div className="flex items-center gap-2">{timerMode === 'question' ? <span className={cx('mono-label flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold', selected ? 'border-border text-muted-foreground' : timeLeft <= 5 ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.14)] text-[hsl(var(--accent))]' : 'border-border text-muted-foreground')} data-testid="quiz-timer"><Clock3 size={14} /> {timeLeft}s</span> : <span className={cx('mono-label flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold', sessionTimeLeft <= 30 ? 'border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.14)] text-[hsl(var(--accent))]' : 'border-border text-muted-foreground')} data-testid="quiz-timer"><Clock3 size={14} /> {String(Math.floor(sessionTimeLeft / 60)).padStart(2, '0')}:{String(sessionTimeLeft % 60).padStart(2, '0')}</span>}<SoundMuteButton mode="quiz" /><Link href="/jlpt-quiz" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted" data-testid="button-quit-quiz"><X size={15} /> Exit</Link></div></div>
     <div className="mb-10 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[hsl(var(--accent))] transition-[width] duration-500" style={{ width: `${Math.max(progress, 5)}%` }} /></div>
     <section className="animate-pop rounded-[1.75rem] border border-border bg-card p-6 md:p-12" data-testid="quiz-card">
        <div className="mb-4"><DiscoverySyncNote /></div>
@@ -2606,14 +2608,14 @@ function Results() {
   }, []);
   const jlptScore = jlptResult?.results.filter((item) => item.correct).length ?? 0;
   const jlptPercent = jlptResult && jlptResult.results.length > 0 ? Math.round((jlptScore / jlptResult.results.length) * 100) : 0;
-  if (!result && jlptResult) return <div className="mx-auto max-w-[720px] px-5 py-20 pb-28 md:pb-12"><section className="rounded-[1.75rem] border border-border bg-card p-7 text-center md:p-10"><div className="mx-auto grid size-16 place-items-center rounded-2xl bg-[hsl(var(--accent)/.17)] text-[hsl(var(--accent))]"><GraduationCap /></div><p className="mono-label mt-6 text-muted-foreground">Latest JLPT practice</p><h1 className="mt-2 font-serif text-4xl">{jlptPercent}% on your last test.</h1><p className="mt-3 text-sm text-muted-foreground">{jlptScore} correct out of {jlptResult.results.length} · {jlptResult.filterName}</p><div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/exam?review=1" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-review-jlpt"><GraduationCap size={16} /> Review JLPT exam <ArrowRight size={16} /></Link><Link href="/quiz" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted">Choose a deck</Link></div></section></div>;
-  if (!result) return <div className="mx-auto max-w-[720px] px-5 py-20 pb-28 text-center md:pb-12"><div className="mx-auto grid size-16 place-items-center rounded-2xl bg-[hsl(var(--accent)/.17)] text-[hsl(var(--accent))]"><Trophy /></div><h1 className="mt-6 font-serif text-4xl">No round on the desk yet.</h1><p className="mt-3 text-sm text-muted-foreground">Take a quiz or a JLPT practice test and your report will land here.</p><div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/quiz" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]">Choose a deck <ArrowRight size={16} /></Link><Link href="/exam" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted"><GraduationCap size={16} /> JLPT exam</Link></div></div>;
+  if (!result && jlptResult) return <div className="mx-auto max-w-[720px] px-5 py-20 pb-28 md:pb-12"><section className="rounded-[1.75rem] border border-border bg-card p-7 text-center md:p-10"><div className="mx-auto grid size-16 place-items-center rounded-2xl bg-[hsl(var(--accent)/.17)] text-[hsl(var(--accent))]"><GraduationCap /></div><p className="mono-label mt-6 text-muted-foreground">Latest JLPT practice</p><h1 className="mt-2 font-serif text-4xl">{jlptPercent}% on your last test.</h1><p className="mt-3 text-sm text-muted-foreground">{jlptScore} correct out of {jlptResult.results.length} · {jlptResult.filterName}</p><div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/exam?review=1" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-review-jlpt"><GraduationCap size={16} /> Review JLPT exam <ArrowRight size={16} /></Link><Link href="/jlpt-quiz" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted">Choose a deck</Link></div></section></div>;
+  if (!result) return <div className="mx-auto max-w-[720px] px-5 py-20 pb-28 text-center md:pb-12"><div className="mx-auto grid size-16 place-items-center rounded-2xl bg-[hsl(var(--accent)/.17)] text-[hsl(var(--accent))]"><Trophy /></div><h1 className="mt-6 font-serif text-4xl">No round on the desk yet.</h1><p className="mt-3 text-sm text-muted-foreground">Take a quiz or a JLPT practice test and your report will land here.</p><div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/jlpt-quiz" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]">Choose a deck <ArrowRight size={16} /></Link><Link href="/exam" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted"><GraduationCap size={16} /> JLPT exam</Link></div></div>;
   const percent = Math.round((result.score / result.total) * 100);
   const passed = percent >= 80;
   const missed = result.answers.filter((answer) => !answer.correct);
   return <div className="mx-auto max-w-[1100px] px-5 py-8 pb-28 md:px-10 md:py-14 md:pb-12">
     <div className="grid gap-6 lg:grid-cols-[.82fr_1.18fr]">
-      <section className={cx('relative overflow-hidden rounded-[1.75rem] p-7 md:p-10', passed ? 'bg-[hsl(var(--secondary))] text-[hsl(var(--secondary-foreground))]' : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]')}><div className="absolute -right-10 -top-10 size-44 rounded-full border-[22px] border-[hsl(var(--accent)/.75)]" /><p className="mono-label relative mb-6 opacity-60">Round complete / report</p><div className="relative"><div className="flex items-end gap-3"><span className="font-serif text-8xl leading-none tracking-[-.08em]">{percent}</span><span className="mb-2 font-mono text-2xl">%</span></div><h1 className="mt-7 font-serif text-4xl tracking-[-.04em]">{passed ? 'The words are landing.' : 'Keep the drawer open.'}</h1><p className="mt-3 max-w-sm text-sm leading-6 opacity-70">{passed ? 'That was a strong little session. Your next recall will have more to hold onto.' : 'A missed word is not a lost word. It is simply asking for another visit.'}</p></div><div className="relative mt-10 flex gap-2"><button onClick={() => setLocation('/quiz?setup=casual')} className="flex items-center gap-2 rounded-xl bg-[hsl(var(--accent))] px-4 py-3 text-sm font-bold text-[hsl(var(--foreground))]" data-testid="button-retry-quiz"><RotateCcw size={15} /> Try again</button><button onClick={() => setLocation('/cabinet')} className="rounded-xl border border-current/20 px-4 py-3 text-sm font-bold opacity-80 hover:opacity-100" data-testid="button-back-cabinet">Cabinet</button></div>
+      <section className={cx('relative overflow-hidden rounded-[1.75rem] p-7 md:p-10', passed ? 'bg-[hsl(var(--secondary))] text-[hsl(var(--secondary-foreground))]' : 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]')}><div className="absolute -right-10 -top-10 size-44 rounded-full border-[22px] border-[hsl(var(--accent)/.75)]" /><p className="mono-label relative mb-6 opacity-60">Round complete / report</p><div className="relative"><div className="flex items-end gap-3"><span className="font-serif text-8xl leading-none tracking-[-.08em]">{percent}</span><span className="mb-2 font-mono text-2xl">%</span></div><h1 className="mt-7 font-serif text-4xl tracking-[-.04em]">{passed ? 'The words are landing.' : 'Keep the drawer open.'}</h1><p className="mt-3 max-w-sm text-sm leading-6 opacity-70">{passed ? 'That was a strong little session. Your next recall will have more to hold onto.' : 'A missed word is not a lost word. It is simply asking for another visit.'}</p></div><div className="relative mt-10 flex gap-2"><button onClick={() => setLocation('/jlpt-quiz?setup=casual')} className="flex items-center gap-2 rounded-xl bg-[hsl(var(--accent))] px-4 py-3 text-sm font-bold text-[hsl(var(--foreground))]" data-testid="button-retry-quiz"><RotateCcw size={15} /> Try again</button><button onClick={() => setLocation('/cabinet')} className="rounded-xl border border-current/20 px-4 py-3 text-sm font-bold opacity-80 hover:opacity-100" data-testid="button-back-cabinet">Cabinet</button></div>
     <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-current/20 bg-[hsl(var(--foreground)/.06)] p-4" data-testid="results-bonus-strip"><p className="text-xs leading-5">Daily bonus: <strong>{bonus.today.points} pts</strong> today · {bonus.tasksDone}/{bonus.tasksTotal} tasks done{bonus.today.cleared ? ' · full clear earned ✨' : ''}</p><Link href="/bonus" className="inline-flex items-center gap-1.5 rounded-lg bg-[hsl(var(--primary))] px-3 py-2 text-xs font-bold text-[hsl(var(--primary-foreground))]" data-testid="button-results-open-bonus"><Gift size={13} /> Daily bonus <ArrowRight size={13} /></Link></div></section>
       <section className="rounded-[1.75rem] border border-border bg-card p-6 md:p-9"><div className="flex items-start justify-between"><div><p className="mono-label text-muted-foreground">Your scorecard</p><h2 className="mt-2 font-serif text-3xl">A tidy debrief.</h2></div><div className="grid size-12 place-items-center rounded-xl bg-[hsl(var(--accent)/.15)] text-[hsl(var(--accent))]"><Trophy size={22} /></div></div><div className="mt-8 grid grid-cols-3 gap-3"><div className="rounded-xl bg-muted p-3"><p className="mono-label text-muted-foreground">Correct</p><p className="mt-2 font-serif text-2xl">{result.score}</p></div><div className="rounded-xl bg-muted p-3"><p className="mono-label text-muted-foreground">Missed</p><p className="mt-2 font-serif text-2xl">{result.total - result.score}</p></div><div className="rounded-xl bg-muted p-3"><p className="mono-label text-muted-foreground">Deck</p><p className="mt-2 font-serif text-2xl">{result.level === 'ALL' ? 'Mix' : result.level}</p></div></div><div className="mt-8"><div className="mb-3 flex justify-between text-xs font-bold"><span>Recall strength</span><span className="text-[hsl(var(--secondary))]">{result.score} of {result.total}</span></div><div className="flex h-3 gap-1 overflow-hidden rounded-full bg-muted">{result.answers.map((answer, index) => <span key={`${answer.word.id}-${index}`} className={cx('flex-1 rounded-sm', answer.correct ? 'bg-[hsl(var(--secondary))]' : 'bg-[hsl(var(--accent))]')} />)}</div></div></section>
     </div>
@@ -2686,7 +2688,7 @@ function Progress() {
       <h1 className="mt-6 font-serif text-4xl">Your discovery starts here.</h1>
       <p className="mt-3 text-sm text-muted-foreground">Open cards to build discovery progress. Finish a quiz to add score statistics.</p>
       <WordDiscoveryProgress />
-      <div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/quiz" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]">Start a round <ArrowRight size={16} /></Link><Link href="/exam" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted"><GraduationCap size={16} /> JLPT exam</Link></div>
+      <div className="mt-7 flex flex-wrap justify-center gap-2"><Link href="/jlpt-quiz" className="inline-flex items-center gap-2 rounded-xl bg-[hsl(var(--primary))] px-5 py-3 text-sm font-bold text-[hsl(var(--primary-foreground))]">Start a round <ArrowRight size={16} /></Link><Link href="/exam" className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-bold hover:bg-muted"><GraduationCap size={16} /> JLPT exam</Link></div>
     </div>;
   }
 
@@ -2794,7 +2796,7 @@ function Leaderboard() {
     <h1 className="mt-2 font-serif text-4xl tracking-[-.04em]">{tab === 'casual' ? "Who's been studying." : tab === 'rank' ? 'Highest ranks.' : 'Top of the ladder.'}</h1>
     <p className="mt-3 text-sm text-muted-foreground">{tab === 'casual'
       ? <>The casual board ranks <strong>lifetime bonus points</strong> from daily tasks, Quiz Deck sessions and JLPT practice. <Link href="/bonus" className="font-bold text-[hsl(var(--secondary))] underline-offset-2 hover:underline">Today's tasks</Link> · <Link href="/exam" className="font-bold text-[hsl(var(--secondary))] underline-offset-2 hover:underline">Practice JLPT</Link></>
-      : <><strong>Ranked mode only.</strong> {tab === 'global' ? 'Top Global ranks players by ranked points earned in solo rounds and won in party duels.' : 'Top Rank orders players by tier — N1 at the top — then by how close they are to promotion.'} Every ranked player with a nickname is listed automatically. <Link href="/quiz" className="font-bold text-[hsl(var(--secondary))] underline-offset-2 hover:underline">Play ranked</Link></>}</p>
+      : <><strong>Ranked mode only.</strong> {tab === 'global' ? 'Top Global ranks players by ranked points earned in solo rounds and won in party duels.' : 'Top Rank orders players by tier — N1 at the top — then by how close they are to promotion.'} Every ranked player with a nickname is listed automatically. <Link href="/jlpt-quiz" className="font-bold text-[hsl(var(--secondary))] underline-offset-2 hover:underline">Play ranked</Link></>}</p>
 
     <div className="mt-6 grid grid-cols-3 gap-2" role="tablist" aria-label="Leaderboards">
       {([['global', 'Top Global', Trophy], ['rank', 'Top Rank', Crown], ['casual', 'Casual Study', BookOpen]] as const).map(([key, label, Icon]) =>
@@ -3140,10 +3142,14 @@ function Router() {
     <Route path="/admin/words" component={() => <ProtectedRoute><AdminWordsPage /></ProtectedRoute>} />
     <Route path="/shared/:id"><Redirect to="/cabinet" /></Route>
     <Route path="/shared"><Redirect to="/cabinet" /></Route>
-    <Route path="/quiz" component={() => <ProtectedRoute><Quiz /></ProtectedRoute>} />
+    {/* /quiz is the CPNS bank: fixed A–E options, shared shell + timer. */}
+    <Route path="/quiz" component={() => <ProtectedRoute><CpnsQuizPage /></ProtectedRoute>} />
+    {/* The original vocabulary quiz, unchanged, for when the vocab CSVs return. */}
+    <Route path="/jlpt-quiz" component={() => <ProtectedRoute><Quiz /></ProtectedRoute>} />
     <Route path="/ranked/room/:matchId" component={() => <ProtectedRoute><RankedRoomPage /></ProtectedRoute>} />
     <Route path="/ranked/battle/:matchId" component={() => <ProtectedRoute><RankedBattlePage /></ProtectedRoute>} />
-    <Route path="/cpns" component={() => <ProtectedRoute><CpnsPracticePage /></ProtectedRoute>} />
+    {/* Old bookmark: the CPNS page moved to /quiz. */}
+    <Route path="/cpns"><Redirect to="/quiz" /></Route>
     <Route path="/exam" component={() => <ProtectedRoute><JlptExam /></ProtectedRoute>} />
     {/* JLPT Simulation hub — groups the real N3 and N4 exam simulations. */}
     <Route path="/jlpt-simulation" component={() => <ProtectedRoute><JlptSimulationHub /></ProtectedRoute>} />

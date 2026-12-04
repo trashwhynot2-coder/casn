@@ -31,12 +31,12 @@ describe('part-of-speech deck selection', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    navigate('/quiz');
+    navigate('/jlpt-quiz');
   });
   afterEach(() => cleanup());
 
   it('keeps drawer and part-of-speech controls compact until their accordion opens', async () => {
-    navigate('/quiz?setup=casual');
+    navigate('/jlpt-quiz?setup=casual');
     render(<App />);
     const drawers = await screen.findByTestId('quiz-drawers-trigger');
     const partOfSpeech = screen.getByTestId('quiz-pos-trigger');

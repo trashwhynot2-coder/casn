@@ -43,6 +43,6 @@ describe('casual quiz retry navigation', () => {
     fireEvent.click(await screen.findByTestId('button-retry-quiz'));
 
     expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
-    expect(window.location.pathname + window.location.search).toBe('/quiz?setup=casual');
+    expect(window.location.pathname + window.location.search).toBe('/jlpt-quiz?setup=casual');
   });
 });

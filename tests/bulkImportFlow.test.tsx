@@ -149,10 +149,10 @@ describe('bulk import flow', () => {
     });
     navigate('/cabinet'); render(<App />);
     await waitFor(() => expect(localStorage.getItem('kotoba-custom-words')).toContain('reading-only'));
-    await goto('/quiz?decks=MY_WORDS');
+    await goto('/jlpt-quiz?decks=MY_WORDS');
     await screen.findByText(/1 cards need a meaning before quizzes/);
     expect((screen.getByTestId('button-start-quiz') as HTMLButtonElement).disabled).toBe(true);
-    await goto('/quiz?run=1&decks=MY_WORDS&count=1');
+    await goto('/jlpt-quiz?run=1&decks=MY_WORDS&count=1');
     await screen.findByText(/cards with meanings available/);
     expect(screen.queryByTestId('quiz-card')).toBeNull();
     expect(loadSeenKeys('learner').size).toBe(0);

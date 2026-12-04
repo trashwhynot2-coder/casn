@@ -37,7 +37,7 @@ describe('practice discovery', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    navigate('/quiz?run=1&decks=MY_WORDS&count=1&type=reading&seed=1');
+    navigate('/jlpt-quiz?run=1&decks=MY_WORDS&count=1&type=reading&seed=1');
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 

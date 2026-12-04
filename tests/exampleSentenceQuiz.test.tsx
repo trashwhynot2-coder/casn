@@ -30,7 +30,7 @@ const card = (id: string, expression: string, reading: string, meaning: string) 
 function deck(name: string, cards: ReturnType<typeof card>[]) {
   fake.sharedDecks = [{ id: 'published-1', name, cardCount: cards.length, visibility: 'selected', updatedAt: 'today', cards }];
 }
-const quizUrl = (direction = 'meaning') => `/quiz?run=1&sharedDeck=published-1&count=1&direction=${direction}&timerMode=session&sessionSeconds=600`;
+const quizUrl = (direction = 'meaning') => `/jlpt-quiz?run=1&sharedDeck=published-1&count=1&direction=${direction}&timerMode=session&sessionSeconds=600`;
 async function openQuiz(direction?: string) {
   await act(async () => window.history.pushState({}, '', quizUrl(direction)));
   render(<App />);
@@ -125,7 +125,7 @@ describe('example sentence box on SSW quiz cards', () => {
   });
 
   it('is off for built-in JLPT decks — and loads nothing', async () => {
-    await act(async () => window.history.pushState({}, '', '/quiz?run=1&decks=N5&count=1&direction=meaning&timerMode=session&sessionSeconds=600'));
+    await act(async () => window.history.pushState({}, '', '/jlpt-quiz?run=1&decks=N5&count=1&direction=meaning&timerMode=session&sessionSeconds=600'));
     render(<App />);
     await screen.findByTestId('quiz-card');
     await settle();

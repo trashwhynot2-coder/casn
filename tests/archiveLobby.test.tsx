@@ -125,7 +125,7 @@ describe('Winter Archive lobby', () => {
     fireEvent.mouseEnter(wrapper);
     expect(preview.getAttribute('aria-hidden')).toBe('false');
     expect(screen.getByTestId('bonus-task-warmup')).toBeTruthy();
-    expect(screen.getByTestId('button-task-warmup').getAttribute('href')).toBe('/quiz');
+    expect(screen.getByTestId('button-task-warmup').getAttribute('href')).toBe('/jlpt-quiz');
     fireEvent.mouseLeave(wrapper);
     expect(preview.getAttribute('aria-hidden')).toBe('true');
   });

@@ -47,7 +47,7 @@ describe('MOBA lobby HUD', () => {
     const { container } = render(<App />);
     const rail = container.querySelector('.moba-rail') as HTMLElement;
     const hrefs = [...rail.querySelectorAll('a')].map(a => a.getAttribute('href'));
-    for (const path of ['/lobby', '/heroes', '/cabinet', '/custom', '/review', '/quiz', '/jlpt-simulation', '/results', '/leaderboard', '/progress', '/friends', '/bonus']) {
+    for (const path of ['/lobby', '/heroes', '/cabinet', '/custom', '/review', '/jlpt-quiz', '/jlpt-simulation', '/results', '/leaderboard', '/progress', '/friends', '/bonus']) {
       expect(hrefs).toContain(path);
     }
   });
@@ -80,7 +80,7 @@ describe('MOBA lobby HUD', () => {
     render(<App />);
     fireEvent.keyDown(window, { key: '1' });
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(window.location.pathname + window.location.search).toBe('/quiz?setup=ranked');
+    expect(window.location.pathname + window.location.search).toBe('/jlpt-quiz?setup=ranked');
   });
 
   it('draws a random card and re-draws it on every tap', () => {

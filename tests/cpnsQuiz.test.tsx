@@ -1,0 +1,182 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '@/App';
+
+vi.mock('@/lib/api', () => import('./helpers/fakeApi'));
+vi.mock('@/auth/useAuth', async () => {
+  const { fake } = await import('./helpers/fakeApi');
+  return {
+    useAuth: () => ({ user: fake.uid ? { uid: fake.uid, email: 'learner@example.com' } : null, loading: false, logout: vi.fn() }),
+    AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
+vi.mock('@/utils/firebase/client', () => ({ auth: {}, db: {} }));
+
+// A tiny, deterministic bank: shuffle is identity so question order is known.
+// Row 1 has no key, row 2 has a key, row 3 is TKP-weighted.
+vi.mock('@/lib/cpnsBank', () => {
+  const base = {
+    sourceFile: 'SOAL TWK.pdf', page: '12', number: '1',
+    answer: '', answerText: '', answerRank: '', tkpScores: '',
+    explanation: '', needsReview: false, reviewReason: '',
+  };
+  const questions = [
+    {
+      ...base, id: 'twk-00001', category: 'TWK',
+      question: 'UUD 1945 disahkan pada tanggal …',
+      choices: [
+        { label: 'A', text: '17 Agustus 1945' }, { label: 'B', text: '18 Agustus 1945' },
+        { label: 'C', text: '19 Agustus 1945' }, { label: 'D', text: '20 Agustus 1945' },
+        { label: 'E', text: '21 Agustus 1945' },
+      ],
+      needsReview: true, reviewReason: 'no_answer_key',
+    },
+    {
+      ...base, id: 'tiu-00001', category: 'TIU',
+      question: '2, 4, 8, 16, …',
+      choices: [
+        { label: 'A', text: '18' }, { label: 'B', text: '24' },
+        { label: 'C', text: '32' }, { label: 'D', text: '36' }, { label: 'E', text: '64' },
+      ],
+      answer: 'C', answerText: '32', explanation: 'Setiap suku dikali dua.',
+    },
+    {
+      ...base, id: 'tkp-00001', category: 'TKP',
+      question: 'Rekan kerja meminta bantuan saat tenggat Anda padat.',
+      choices: [
+        { label: 'A', text: 'Menolak' }, { label: 'B', text: 'Membantu' },
+        { label: 'C', text: 'Menunda' }, { label: 'D', text: 'Melapor' }, { label: 'E', text: 'Mengabaikan' },
+      ],
+      answerRank: 'BDACE', tkpScores: 'A=2,B=5,C=3,D=4,E=1',
+    },
+  ];
+  return {
+    cpnsQuestions: questions,
+    hasCpnsBank: true,
+    cpnsCategories: ['TIU', 'TKP', 'TWK'],
+    cpnsScoreable: questions.filter((question) => question.answer !== ''),
+    cpnsCountByCategory: () => ({
+      TIU: { total: 1, scoreable: 1 }, TKP: { total: 1, scoreable: 0 }, TWK: { total: 1, scoreable: 0 },
+    }),
+    shuffleCpns: <T,>(items: T[]) => items,
+    tkpScoreMap: (scores: string) => {
+      const map: Record<string, number> = {};
+      for (const part of String(scores).split(',')) {
+        const [label, value] = part.split('=');
+        if (label && value !== undefined) map[label.trim()] = Number(value);
+      }
+      return map;
+    },
+  };
+});
+
+const { fake, resetFake } = await import('./helpers/fakeApi');
+
+function navigate(path: string) { window.history.pushState({}, '', path); }
+
+async function startRound() {
+  fireEvent.click(await screen.findByTestId('button-start-quiz'));
+  return screen.findByTestId('quiz-card');
+}
+
+// The shell keeps the vocab quiz's 350 ms anti-double-tap guard, so the Next
+// button is disabled for a moment after each pick. Wait it out like a user would.
+async function advance() {
+  const button = await screen.findByTestId('button-next-card');
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+}
+
+describe('CPNS quiz at /quiz', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    resetFake();
+    fake.uid = 'learner';
+    navigate('/quiz');
+  });
+
+  afterEach(() => cleanup());
+
+  it('defaults to practice mode with no scoring', async () => {
+    render(<App />);
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+    expect(screen.getByTestId('quiz-mode-practice').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('quiz-mode-scored').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('renders the question\'s own five options, in printed order', async () => {
+    render(<App />);
+    await startRound();
+
+    const expected = ['17 Agustus 1945', '18 Agustus 1945', '19 Agustus 1945', '20 Agustus 1945', '21 Agustus 1945'];
+    for (let at = 1; at <= 5; at += 1) {
+      const button = screen.getByTestId(`quiz-answer-${at}`);
+      expect(button.getAttribute('data-letter')).toBe(String.fromCharCode(64 + at));
+      expect(button.textContent).toContain(expected[at - 1]);
+    }
+    expect(screen.queryByTestId('quiz-answer-6')).toBeNull();
+  });
+
+  it('never marks a keyless question right or wrong', async () => {
+    render(<App />);
+    await startRound();
+
+    fireEvent.click(screen.getByTestId('quiz-answer-2'));
+    expect(await screen.findByText(/source PDF printed no answer key/i)).toBeTruthy();
+    expect(screen.queryByText('Correct.')).toBeNull();
+    expect(screen.queryByText(/^Answer:/)).toBeNull();
+    expect(screen.getByTestId('quiz-answer-2').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reveals the key on a question that has one', async () => {
+    render(<App />);
+    await startRound();
+
+    // Advance past the keyless TWK item to the keyed TIU item.
+    fireEvent.click(screen.getByTestId('quiz-answer-1'));
+    await advance();
+
+    await waitFor(() => expect(screen.getByTestId('quiz-card').textContent).toContain('2, 4, 8, 16'));
+    fireEvent.click(screen.getByTestId('quiz-answer-1'));
+    expect(await screen.findByText('Answer: C')).toBeTruthy();
+    expect(screen.getByText('Setiap suku dikali dua.')).toBeTruthy();
+  });
+
+  it('shows TKP points instead of a right/wrong verdict', async () => {
+    render(<App />);
+    await startRound();
+
+    fireEvent.click(screen.getByTestId('quiz-answer-1'));
+    await advance();
+    await waitFor(() => expect(screen.getByTestId('quiz-card').textContent).toContain('2, 4, 8, 16'));
+    fireEvent.click(screen.getByTestId('quiz-answer-3'));
+    await advance();
+
+    await waitFor(() => expect(screen.getByTestId('quiz-card').textContent).toContain('Rekan kerja'));
+    fireEvent.click(screen.getByTestId('quiz-answer-2'));
+    expect(await screen.findByText('Strongest option: B')).toBeTruthy();
+    expect(screen.getByTestId('quiz-answer-2').textContent).toContain('5 pts');
+    expect(screen.getByTestId('quiz-answer-2').textContent).toContain('#1');
+  });
+
+  it('renders the shared timer badge', async () => {
+    render(<App />);
+    await startRound();
+    expect(screen.getByTestId('quiz-timer').textContent).toContain('60s');
+  });
+
+  it('sends the old /cpns bookmark to /quiz', async () => {
+    navigate('/cpns');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/quiz'));
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+  });
+
+  it('keeps the vocabulary quiz reachable at /jlpt-quiz', async () => {
+    navigate('/jlpt-quiz?setup=casual');
+    render(<App />);
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+    expect(window.location.pathname).toBe('/jlpt-quiz');
+  });
+});

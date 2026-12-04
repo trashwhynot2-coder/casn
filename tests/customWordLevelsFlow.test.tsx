@@ -60,7 +60,7 @@ describe('personal-word level choices', () => {
     expect((await screen.findByTestId('cabinet-grid')).textContent).toContain('私の新造語');
     await goto('/review');
     expect(screen.getByRole('option', { name: 'Custom' })).toBeTruthy();
-    await goto('/quiz?decks=MY_WORDS');
+    await goto('/jlpt-quiz?decks=MY_WORDS');
     await waitFor(() => expect((screen.getByTestId('button-start-quiz') as HTMLButtonElement).disabled).toBe(false));
   });
 
@@ -93,7 +93,7 @@ describe('personal-word level choices', () => {
     navigate('/custom'); render(<App />);
     await screen.findByTestId('custom-word-custom-level-card');
     await waitFor(() => expect(localStorage.getItem('kotoba-custom-words')).toContain('custom-level-card'));
-    await goto('/quiz?setup=casual&decks=Custom');
+    await goto('/jlpt-quiz?setup=casual&decks=Custom');
     fireEvent.click(await screen.findByTestId('quiz-drawers-trigger'));
     for (const level of CUSTOM_LEVELS) expect(screen.getByTestId(`quiz-level-${level}`)).toBeTruthy();
     expect(screen.getByTestId('quiz-level-Custom').getAttribute('aria-pressed')).toBe('true');

@@ -90,7 +90,7 @@ describe('published cards in existing study flows', () => {
     await waitFor(() => expect(screen.getAllByTestId('review-card-row').some(row =>
       row.textContent?.includes('特殊製造語') && row.textContent.includes('Noun') && row.textContent.includes('名詞'),
     )).toBe(true));
-    await goto('/quiz?setup=casual');
+    await goto('/jlpt-quiz?setup=casual');
     fireEvent.click(await screen.findByTestId('quiz-drawers-trigger'));
     fireEvent.click(await screen.findByTestId('quiz-shared-published-1'));
     await waitFor(() => expect((screen.getByTestId('button-start-quiz') as HTMLButtonElement).disabled).toBe(false));
@@ -112,7 +112,7 @@ describe('published cards in existing study flows', () => {
     expect((await screen.findByTestId('quiz-card')).textContent).toContain('特殊製造語');
   });
   it('does not start a guessed or revoked shared deck URL', async () => {
-    navigate('/quiz?run=1&sharedDeck=not-visible&count=1'); render(<App />);
+    navigate('/jlpt-quiz?run=1&sharedDeck=not-visible&count=1'); render(<App />);
     expect(await screen.findByText('This shared deck is no longer available to you.')).toBeTruthy();
     expect(screen.queryByTestId('quiz-card')).toBeNull();
   });
