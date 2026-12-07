@@ -1,0 +1,20 @@
+CPNS quiz merge — replacement bundle
+
+How to apply:
+1. Unzip this archive at the root of your repository, preserving the folder paths.
+2. Replace/overwrite the six files listed below.
+3. Delete the four obsolete exam-mode files listed below.
+
+FILES TO REPLACE (included in this ZIP)
+- src/App.tsx
+- src/components/quiz/ChoiceButtons.tsx
+- src/components/quiz/QuizFrame.tsx
+- src/lib/quizSession.ts
+- src/pages/CpnsQuizPage.tsx
+- tests/cpnsQuiz.test.tsx
+
+FILES TO DELETE (not included in this ZIP)
+- src/pages/CpnsExamPage.tsx
+- src/lib/cpnsExam.ts
+- src/lib/cpnsExamSession.ts
+- tests/cpnsExam.test.tsx

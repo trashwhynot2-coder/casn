@@ -35,14 +35,16 @@ type Props = {
   /** Word shown in the counter: "Card" for vocab, "Question" for CPNS. */
   unit?: string;
   children: ReactNode;
+  /** Optional question-navigation panel shown beside the card on wide screens. */
+  sidebar?: ReactNode;
 };
 
 export function QuizFrame({
-  roundLabel, index, total, progress, timer, timerPaused = false, exitHref, onExit, unit = 'Question', children,
+  roundLabel, index, total, progress, timer, timerPaused = false, exitHref, onExit, unit = 'Question', children, sidebar,
 }: Props) {
   return (
-    <div className="mx-auto max-w-[900px] px-5 py-8 pb-28 md:px-10 md:py-14 md:pb-12">
-      <div className="mb-8 flex items-center justify-between">
+    <div className={`mx-auto px-5 py-8 pb-28 md:px-10 md:py-14 md:pb-12 ${sidebar ? 'max-w-[1200px]' : 'max-w-[900px]'}`}>
+      <div className="sticky top-3 z-30 mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 p-4 shadow-md backdrop-blur">
         <div>
           <p className="mono-label text-muted-foreground">Live round / {roundLabel}</p>
           <p className="mt-2 text-sm font-bold">
@@ -91,9 +93,18 @@ export function QuizFrame({
         />
       </div>
 
-      <section className="animate-pop rounded-[1.75rem] border border-border bg-card p-6 md:p-12" data-testid="quiz-card">
-        {children}
-      </section>
+      {sidebar ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <section className="animate-pop rounded-[1.75rem] border border-border bg-card p-6 md:p-12" data-testid="quiz-card">
+            {children}
+          </section>
+          <aside>{sidebar}</aside>
+        </div>
+      ) : (
+        <section className="animate-pop rounded-[1.75rem] border border-border bg-card p-6 md:p-12" data-testid="quiz-card">
+          {children}
+        </section>
+      )}
     </div>
   );
 }

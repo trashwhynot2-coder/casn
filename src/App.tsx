@@ -882,7 +882,7 @@ const APP_NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/', label: 'Base camp', icon: Home },
   { href: '/review', label: 'Card library', icon: BookOpen },
   { href: '/cabinet', label: 'Cabinet', icon: Layers3 },
-  { href: '/quiz', label: 'CPNS quiz', icon: ClipboardList },
+  { href: '/quiz?setup=casual', label: 'CPNS quiz', icon: ClipboardList },
   { href: '/jlpt-quiz', label: 'Quiz deck', icon: Target },
   { href: '/exam', label: 'JLPT exam', icon: GraduationCap },
   { href: '/jlpt-simulation', label: 'JLPT simulation', icon: ClipboardCheck },
@@ -898,7 +898,7 @@ const APP_NAV_HINTS: Record<string, string> = {
   '/': 'Your starting point',
   '/review': 'Practice vocabulary cards',
   '/cabinet': 'Search and save words',
-  '/quiz': 'Practice CPNS questions',
+  '/quiz?setup=casual': 'Practice CPNS questions',
   '/jlpt-quiz': 'Choose a practice deck',
   '/exam': 'Practice a JLPT level',
   '/jlpt-simulation': 'Full-length practice tests',
@@ -1431,7 +1431,7 @@ function ArchiveLobby() {
         <nav className="archive-lobby__dock" aria-label="Main navigation">
           <Link href="/review" className="archive-lobby__dock-link" data-testid="home-dock-library"><BookOpen size={18} /><span>Library</span></Link>
           <Link href="/exam" className="archive-lobby__dock-link" data-testid="home-dock-exam"><GraduationCap size={18} /><span>Exam</span></Link>
-          <Link href="/quiz" className="archive-lobby__dock-link" data-testid="home-dock-cpns"><ClipboardList size={18} /><span>CPNS</span></Link>
+          <Link href="/quiz?setup=casual" className="archive-lobby__dock-link" data-testid="home-dock-cpns"><ClipboardList size={18} /><span>CPNS</span></Link>
           <Link href="/bonus" className="archive-lobby__dock-link" data-testid="home-dock-missions"><Gift size={18} /><span>Missions</span></Link>
         </nav>
       </footer>
@@ -3142,8 +3142,8 @@ function Router() {
     <Route path="/admin/words" component={() => <ProtectedRoute><AdminWordsPage /></ProtectedRoute>} />
     <Route path="/shared/:id"><Redirect to="/cabinet" /></Route>
     <Route path="/shared"><Redirect to="/cabinet" /></Route>
-    {/* /quiz is the CPNS bank: practice by default; ?setup=exam runs the timed
-        exam (the switch lives inside CpnsQuizPage). */}
+    {/* /quiz is the unified CPNS quiz: casual practice with the timer, question grid,
+        mark-for-review, and source-PDF links in the same round. */}
     <Route path="/quiz" component={() => <ProtectedRoute><CpnsQuizPage /></ProtectedRoute>} />
     {/* The original vocabulary quiz, unchanged, for when the vocab CSVs return. */}
     <Route path="/jlpt-quiz" component={() => <ProtectedRoute><Quiz /></ProtectedRoute>} />

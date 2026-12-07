@@ -12,9 +12,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearch } from 'wouter';
-import CpnsExamPage from '@/pages/CpnsExamPage';
-import { ArrowRight, ChevronLeft, Clock, RotateCcw, Shuffle, Target } from 'lucide-react';
+import { Link } from 'wouter';
+import { ArrowRight, ChevronLeft, CircleHelp, RotateCcw, Shuffle, Target } from 'lucide-react';
 import { cpnsCategories, cpnsCountByCategory, cpnsQuestions, hasCpnsBank, shuffleCpns } from '@/lib/cpnsBank';
 import { bestWeightedKey, cpnsQuizItem, isJudgeable, type QuizItem } from '@/lib/quizItem';
 import {
@@ -51,18 +50,8 @@ function chip(active: boolean): string {
   }`;
 }
 
-/**
- * One URL, two flows: `/quiz` is the practice quiz (everything below, untouched),
- * `/quiz?setup=exam` is the timed exam runner over the same bank. The exam is a
- * separate component so neither flow's state machine can disturb the other.
- */
+/** The single CPNS quiz experience; ?setup=casual remains a supported URL alias. */
 export default function CpnsQuizPage() {
-  const search = useSearch();
-  if (new URLSearchParams(search).get('setup') === 'exam') return <CpnsExamPage />;
-  return <CpnsQuizPractice />;
-}
-
-function CpnsQuizPractice() {
   const counts = useMemo(() => cpnsCountByCategory(), []);
   const { user } = useAuth();
   const soundOwner = user?.uid ?? 'anonymous';
@@ -89,6 +78,7 @@ function CpnsQuizPractice() {
   const [index, setIndex] = useState(restored?.index ?? 0);
   const [selected, setSelected] = useState<string | null>(restored?.selected ?? null);
   const [answers, setAnswers] = useState<Answer[]>(restored?.answers ?? []);
+  const [markedIds, setMarkedIds] = useState<Set<string>>(() => new Set(restored?.markedIds ?? []));
   const [combo, setCombo] = useState(restored?.combo ?? 0);
   const [canAdvance, setCanAdvance] = useState(false);
   const [showRestored, setShowRestored] = useState(Boolean(restored && restored.phase !== 'setup'));
@@ -123,6 +113,7 @@ function CpnsQuizPractice() {
     setIndex(0);
     setSelected(null);
     setAnswers([]);
+    setMarkedIds(new Set());
     setCombo(0);
     setCanAdvance(false);
     setResumeSeconds(null);
@@ -143,7 +134,11 @@ function CpnsQuizPractice() {
     const { correct } = answer;
     const judgeable = isJudgeable(item);
 
-    setAnswers((previous) => [...previous, answer]);
+    setAnswers((previous) => {
+      const existing = previous.findIndex((entry) => entry.item.id === item.id);
+      if (existing < 0) return [...previous, answer];
+      return previous.map((entry, at) => (at === existing ? answer : entry));
+    });
 
     if (judgeable) {
       const slot = correct ? 'quizCombo1' : 'quizIncorrect';
@@ -160,10 +155,28 @@ function CpnsQuizPractice() {
   }, [soundOwner]);
 
   const pick = useCallback((key: string) => {
-    if (selected !== null || !current) return;
+    if (!current) return;
     setSelected(key);
     record(current, key);
-  }, [selected, current, record]);
+  }, [current, record]);
+
+  const goToQuestion = useCallback((targetIndex: number) => {
+    const safeIndex = Math.min(Math.max(0, targetIndex), deck.length - 1);
+    const target = deck[safeIndex];
+    if (!target) return;
+    setIndex(safeIndex);
+    setSelected(answers.find((answer) => answer.item.id === target.id)?.picked ?? null);
+    setResumeSeconds(null);
+  }, [deck, answers]);
+
+  const toggleMark = useCallback((itemId: string) => {
+    setMarkedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }, []);
 
   const onExpire = useCallback(() => {
     if (timerMode === 'session') {
@@ -199,13 +212,14 @@ function CpnsQuizPractice() {
       index,
       selected,
       answers: answers.map((answer) => ({ id: answer.item.id, picked: answer.picked })),
+      markedIds: [...markedIds],
       combo,
       timerLeft: timer?.secondsLeft ?? null,
     });
   }, [
     category, size, sizeDraft, mode, timerMode, cardSeconds, cardSecondsDraft,
     sessionMinutes, sessionMinutesDraft, phase, deck, index, selected, answers,
-    combo, timer?.secondsLeft,
+    markedIds, combo, timer?.secondsLeft,
   ]);
 
   // Leave the round in place. A <Link href="/quiz"> would be a no-op here, because
@@ -216,6 +230,7 @@ function CpnsQuizPractice() {
     advancingRef.current = false;
     setDeck([]);
     setAnswers([]);
+    setMarkedIds(new Set());
     setIndex(0);
     setSelected(null);
     setCombo(0);
@@ -243,12 +258,13 @@ function CpnsQuizPractice() {
       finish();
       return;
     }
-    setIndex((value) => value + 1);
-    setSelected(null);
-  }, [canAdvance, index, deck.length, finish]);
+    const nextIndex = index + 1;
+    setIndex(nextIndex);
+    setSelected(answers.find((answer) => answer.item.id === deck[nextIndex]?.id)?.picked ?? null);
+  }, [canAdvance, index, deck, answers, finish]);
 
-  const handlers = useRef({ pick, next, selected, count: current?.options.length ?? 0 });
-  handlers.current = { pick, next, selected, count: current?.options.length ?? 0 };
+  const handlers = useRef({ pick, next, goToQuestion, selected, count: current?.options.length ?? 0, index });
+  handlers.current = { pick, next, goToQuestion, selected, count: current?.options.length ?? 0, index };
 
   useEffect(() => {
     if (phase !== 'run') return;
@@ -257,6 +273,8 @@ function CpnsQuizPractice() {
       const key = Number(event.key);
       if (key >= 1 && key <= state.count) state.pick(String.fromCharCode(64 + key));
       if (event.key === 'Enter' && state.selected !== null) state.next();
+      if (event.key === 'ArrowRight' && state.index < deck.length - 1) state.goToQuestion(state.index + 1);
+      if (event.key === 'ArrowLeft' && state.index > 0) state.goToQuestion(state.index - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -291,15 +309,6 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
           {cpnsQuestions.length.toLocaleString()} questions from your PDFs · {keyed.toLocaleString()} with an answer key.
           Options stay exactly as printed. Questions follow the original PDF order.
         </p>
-
-        <Link
-          href="/quiz?setup=exam"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl border border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.10)] px-4 py-3 text-sm font-bold text-foreground transition hover:bg-[hsl(var(--accent)/.16)]"
-          data-testid="link-exam-mode"
-        >
-          <Clock size={15} />
-          Exam mode — timed paper with submit & review
-        </Link>
 
         <section className="animate-pop mt-8 space-y-7 rounded-[1.75rem] border border-border bg-card p-6 md:p-8" data-testid="quiz-setup">
           <div>
@@ -542,6 +551,52 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
   const progress = ((index + (selected !== null ? 1 : 0)) / deck.length) * 100;
   const revealed = selected !== null;
   const best = current.scoring === 'weighted' ? bestWeightedKey(current) : '';
+  const sidebar = (
+    <div className="sticky top-24 rounded-3xl border border-border bg-card p-5 shadow-sm" data-testid="quiz-question-grid">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Question Grid</h3>
+        <span className="text-[11px] text-muted-foreground">{answers.length}/{deck.length}</span>
+      </div>
+      <div className="mt-3 grid max-h-[380px] grid-cols-5 gap-2 overflow-y-auto p-1">
+        {deck.map((item, at) => {
+          const answered = answers.some((answer) => answer.item.id === item.id);
+          const marked = markedIds.has(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => goToQuestion(at)}
+              aria-current={index === at ? 'step' : undefined}
+              aria-label={`Question ${at + 1}${answered ? ', answered' : ', unanswered'}${marked ? ', marked for review' : ''}`}
+              data-testid={`quiz-grid-${at + 1}`}
+              className={`flex h-9 w-full items-center justify-center rounded-xl border font-mono text-xs transition ${
+                marked
+                  ? 'border-amber-500 bg-amber-500/20 text-amber-700'
+                  : answered
+                    ? 'border-primary/50 bg-primary/20 text-primary'
+                    : 'border-border bg-background text-muted-foreground'
+              } ${index === at ? 'ring-2 ring-primary' : ''}`}
+            >
+              {at + 1}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 space-y-2 border-t border-border pt-4 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-primary/50 bg-primary/20" />Answered</div>
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-amber-500 bg-amber-500/20" />Marked for review</div>
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-border bg-background" />Unanswered</div>
+      </div>
+      <button
+        type="button"
+        onClick={finish}
+        data-testid="button-finish-round"
+        className="mt-4 w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground transition hover:bg-primary/90"
+      >
+        Finish round
+      </button>
+    </div>
+  );
 
   return (
     <QuizFrame
@@ -553,6 +608,7 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
       timerPaused={revealed}
       exitHref="/quiz"
       onExit={exitRound}
+      sidebar={sidebar}
     >
       {showRestored && (
         <div className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-border bg-muted p-3 text-xs" data-testid="quiz-restored-note">
@@ -562,20 +618,45 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
             aria-label="Dismiss restore notice">Dismiss</button>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="mono-label rounded-full bg-muted px-3 py-1 text-xs font-bold">{current.badge}</span>
-        <span className="mono-label flex items-center gap-2 text-muted-foreground">
-          <Target size={14} />
-          {current.scoring === 'none' ? 'no answer key — practice only'
-            : current.scoring === 'weighted' ? 'pick the best answer — every option scores'
-            : 'choose one answer'}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div className="flex items-center gap-2">
+          <span className="mono-label rounded-full bg-muted px-3 py-1 text-xs font-bold">{current.badge}</span>
+          <span className="text-xs text-muted-foreground" data-testid="quiz-question-counter">
+            Question {index + 1} of {deck.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => toggleMark(current.id)}
+          aria-pressed={markedIds.has(current.id)}
+          data-testid="quiz-mark-question"
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+            markedIds.has(current.id)
+              ? 'border-amber-500 bg-amber-500/10 text-amber-600'
+              : 'border-border text-muted-foreground hover:bg-muted'
+          }`}
+        >
+          <CircleHelp size={14} />
+          {markedIds.has(current.id) ? 'Marked for review' : 'Mark for review'}
+        </button>
       </div>
+      <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+        <Target size={14} />
+        {current.scoring === 'none' ? 'no answer key — practice only'
+          : current.scoring === 'weighted' ? 'pick the best answer — every option scores'
+          : 'choose one answer'}
+      </p>
 
       <p className="mt-6 whitespace-pre-line text-base leading-7 md:text-lg md:leading-8">{current.prompt}</p>
+      <SourceLink
+        sourceFile={current.sourceFile}
+        page={current.page}
+        label={current.source}
+        className="mt-3 text-[11px] text-muted-foreground"
+      />
 
       <div className="mt-8">
-        <ChoiceButtons item={current} selected={selected} onPick={pick} />
+        <ChoiceButtons item={current} selected={selected} onPick={pick} allowChange />
       </div>
 
       {revealed && (

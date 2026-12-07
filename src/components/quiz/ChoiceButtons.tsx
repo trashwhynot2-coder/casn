@@ -20,9 +20,11 @@ type Props = {
   /** The picked letter, 'TIMEOUT', or null while unanswered. */
   selected: string | null;
   onPick: (key: string) => void;
+  /** Let users revise an answer after navigating back to the question. */
+  allowChange?: boolean;
 };
 
-export function ChoiceButtons({ item, selected, onPick }: Props) {
+export function ChoiceButtons({ item, selected, onPick, allowChange = false }: Props) {
   const revealed = selected !== null;
   const best = item.scoring === 'weighted' ? bestWeightedKey(item) : '';
 
@@ -47,12 +49,12 @@ export function ChoiceButtons({ item, selected, onPick }: Props) {
             key={option.key}
             type="button"
             onClick={() => onPick(option.key)}
-            disabled={revealed}
+            disabled={revealed && !allowChange}
             aria-pressed={picked}
             data-testid={`quiz-answer-${at + 1}`}
             data-letter={option.key}
             className={`group flex min-h-14 items-start gap-4 rounded-xl border p-4 text-left text-sm font-medium transition-all ${tone} ${
-              revealed ? 'cursor-default' : 'hover:-translate-y-0.5 hover:border-[hsl(var(--secondary))]'
+              revealed && !allowChange ? 'cursor-default' : 'hover:-translate-y-0.5 hover:border-[hsl(var(--secondary))]'
             }`}
           >
             <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted font-mono text-xs font-bold text-muted-foreground group-hover:bg-[hsl(var(--secondary)/.15)]">

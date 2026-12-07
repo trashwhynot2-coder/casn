@@ -107,6 +107,30 @@ describe('CPNS quiz at /quiz', () => {
     expect(screen.getByTestId('quiz-mode-scored').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('uses the single casual quiz setup URL and no separate exam-mode link', async () => {
+    navigate('/quiz?setup=casual');
+    render(<App />);
+    expect(await screen.findByTestId('quiz-setup')).toBeTruthy();
+    expect(screen.queryByTestId('link-exam-mode')).toBeNull();
+  });
+
+  it('adds a question grid, mark-for-review, and jump navigation to the casual round', async () => {
+    render(<App />);
+    await startRound();
+
+    expect(screen.getByTestId('quiz-question-grid')).toBeTruthy();
+    expect(screen.getByTestId('quiz-grid-3')).toBeTruthy();
+    expect(screen.getByTestId('quiz-question-counter').textContent).toContain('Question 1 of 3');
+
+    fireEvent.click(screen.getByTestId('quiz-mark-question'));
+    expect(screen.getByTestId('quiz-mark-question').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('quiz-grid-1').getAttribute('aria-label')).toContain('marked for review');
+
+    fireEvent.click(screen.getByTestId('quiz-grid-2'));
+    expect(screen.getByTestId('quiz-question-counter').textContent).toContain('Question 2 of 3');
+    expect(screen.getByText('2, 4, 8, 16, …')).toBeTruthy();
+  });
+
   it('renders the question\'s own five options, in printed order', async () => {
     render(<App />);
     await startRound();
@@ -166,7 +190,7 @@ describe('CPNS quiz at /quiz', () => {
     render(<App />);
     await startRound();
 
-    const link = screen.getByTestId('quiz-source-link') as HTMLAnchorElement;
+    const link = screen.getAllByTestId('quiz-source-link')[0] as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/attached_assets/data/SOAL%20TWK.pdf#page=12');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noreferrer');

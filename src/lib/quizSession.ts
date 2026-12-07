@@ -72,6 +72,7 @@ export type SavedQuizSession = {
   index: number;
   selected: string | null;
   answers: Array<{ id: string; picked: string }>;
+  markedIds?: string[];
   combo: number;
   timerLeft: number | null;
 };
@@ -84,6 +85,7 @@ export type RestoredQuizSession = {
   index: number;
   selected: string | null;
   answers: QuizAnswer[];
+  markedIds: string[];
   combo: number;
   timerLeft: number | null;
 };
@@ -148,6 +150,9 @@ export function parseSavedSession(raw: string | null): SavedQuizSession | null {
       id: answer.id as string,
       picked: answer.picked as string,
     })),
+    markedIds: Array.isArray(data.markedIds)
+      ? data.markedIds.filter((id): id is string => typeof id === 'string')
+      : [],
     combo: Math.max(0, Math.floor(num(data.combo, 0))),
     timerLeft: typeof data.timerLeft === 'number' && Number.isFinite(data.timerLeft) ? data.timerLeft : null,
   };
@@ -201,7 +206,7 @@ export function restoreSession(questions: CpnsQuestion[]): RestoredQuizSession |
 
   const fallback: RestoredQuizSession = {
     setup: saved.setup, phase: 'setup', deck: [], index: 0,
-    selected: null, answers: [], combo: 0, timerLeft: null,
+    selected: null, answers: [], markedIds: [], combo: 0, timerLeft: null,
   };
 
   if (saved.phase === 'setup') return fallback;
@@ -236,6 +241,7 @@ export function restoreSession(questions: CpnsQuestion[]): RestoredQuizSession |
     index,
     selected,
     answers,
+    markedIds: (saved.markedIds ?? []).filter((id) => deck.some((item) => item.id === id)),
     combo: saved.combo,
     timerLeft: saved.timerLeft,
   };
