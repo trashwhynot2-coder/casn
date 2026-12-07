@@ -246,6 +246,10 @@
 @keyframes scan { 0%, 100% { transform: translateX(-110%); } 50% { transform: translateX(110%); } }
 .animate-rise { animation: rise-in .45s ease-out both; }
 .animate-pop { animation: pop-in .35s ease-out both; }
+/* `animate-fadeIn` is used by the exam/simulation screens but was never
+   defined, so it silently did nothing. Give it the entrance it promises. */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.animate-fadeIn { animation: fadeIn .4s ease-out both; }
 .paper-grain { position: relative; }
 .paper-grain::after { content: ''; pointer-events: none; position: fixed; inset: 0; opacity: .035; z-index: 50; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E"); }
 .ruled { background-image: linear-gradient(hsl(var(--border) / .42) 1px, transparent 1px); background-size: 100% 2rem; }

@@ -3142,7 +3142,8 @@ function Router() {
     <Route path="/admin/words" component={() => <ProtectedRoute><AdminWordsPage /></ProtectedRoute>} />
     <Route path="/shared/:id"><Redirect to="/cabinet" /></Route>
     <Route path="/shared"><Redirect to="/cabinet" /></Route>
-    {/* /quiz is the CPNS bank: fixed A–E options, shared shell + timer. */}
+    {/* /quiz is the CPNS bank: practice by default; ?setup=exam runs the timed
+        exam (the switch lives inside CpnsQuizPage). */}
     <Route path="/quiz" component={() => <ProtectedRoute><CpnsQuizPage /></ProtectedRoute>} />
     {/* The original vocabulary quiz, unchanged, for when the vocab CSVs return. */}
     <Route path="/jlpt-quiz" component={() => <ProtectedRoute><Quiz /></ProtectedRoute>} />

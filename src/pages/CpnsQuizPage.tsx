@@ -12,8 +12,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'wouter';
-import { ArrowRight, ChevronLeft, RotateCcw, Shuffle, Target } from 'lucide-react';
+import { Link, useSearch } from 'wouter';
+import CpnsExamPage from '@/pages/CpnsExamPage';
+import { ArrowRight, ChevronLeft, Clock, RotateCcw, Shuffle, Target } from 'lucide-react';
 import { cpnsCategories, cpnsCountByCategory, cpnsQuestions, hasCpnsBank, shuffleCpns } from '@/lib/cpnsBank';
 import { bestWeightedKey, cpnsQuizItem, isJudgeable, type QuizItem } from '@/lib/quizItem';
 import {
@@ -50,7 +51,18 @@ function chip(active: boolean): string {
   }`;
 }
 
+/**
+ * One URL, two flows: `/quiz` is the practice quiz (everything below, untouched),
+ * `/quiz?setup=exam` is the timed exam runner over the same bank. The exam is a
+ * separate component so neither flow's state machine can disturb the other.
+ */
 export default function CpnsQuizPage() {
+  const search = useSearch();
+  if (new URLSearchParams(search).get('setup') === 'exam') return <CpnsExamPage />;
+  return <CpnsQuizPractice />;
+}
+
+function CpnsQuizPractice() {
   const counts = useMemo(() => cpnsCountByCategory(), []);
   const { user } = useAuth();
   const soundOwner = user?.uid ?? 'anonymous';
@@ -279,6 +291,15 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
           {cpnsQuestions.length.toLocaleString()} questions from your PDFs · {keyed.toLocaleString()} with an answer key.
           Options stay exactly as printed. Questions follow the original PDF order.
         </p>
+
+        <Link
+          href="/quiz?setup=exam"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl border border-[hsl(var(--accent))] bg-[hsl(var(--accent)/.10)] px-4 py-3 text-sm font-bold text-foreground transition hover:bg-[hsl(var(--accent)/.16)]"
+          data-testid="link-exam-mode"
+        >
+          <Clock size={15} />
+          Exam mode — timed paper with submit & review
+        </Link>
 
         <section className="animate-pop mt-8 space-y-7 rounded-[1.75rem] border border-border bg-card p-6 md:p-8" data-testid="quiz-setup">
           <div>
