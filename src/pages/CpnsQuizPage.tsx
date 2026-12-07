@@ -34,6 +34,7 @@ type PlayMode = QuizPlayMode;
 type Answer = QuizAnswer;
 
 const ROUND_SIZES = [10, 20, 50];
+const SHUFFLE_QUESTIONS = false; // false = original PDF order; true = shuffle questions
 const QUESTION_SECONDS = [30, 60, 90];
 const SESSION_MINUTES = [5, 10, 20];
 // Typed-in limits. Presets are shortcuts inside these ranges, not the range itself.
@@ -103,8 +104,10 @@ export default function CpnsQuizPage() {
   const advancingRef = useRef(false);
 
   const start = () => {
-    // Shuffle the QUESTIONS. The options inside each item stay in printed order.
-    setDeck(shuffleCpns(pool).slice(0, roundSize).map(cpnsQuizItem));
+    // Use the original PDF order unless shuffling is explicitly enabled.
+    // The options inside each question always stay in their printed order.
+    const ordered = SHUFFLE_QUESTIONS ? shuffleCpns(pool) : pool;
+    setDeck(ordered.slice(0, roundSize).map(cpnsQuizItem));
     setIndex(0);
     setSelected(null);
     setAnswers([]);
@@ -274,7 +277,7 @@ python3 scripts/extract-cpns-pdf.py --merge attached_assets/data/questions.csv -
         <h1 className="mt-2 font-serif text-4xl tracking-[-.04em]">Build your round.</h1>
         <p className="mt-3 text-sm text-muted-foreground">
           {cpnsQuestions.length.toLocaleString()} questions from your PDFs · {keyed.toLocaleString()} with an answer key.
-          Options stay exactly as printed — only the question order is shuffled.
+          Options stay exactly as printed. Questions follow the original PDF order.
         </p>
 
         <section className="animate-pop mt-8 space-y-7 rounded-[1.75rem] border border-border bg-card p-6 md:p-8" data-testid="quiz-setup">
